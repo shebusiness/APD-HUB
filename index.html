@@ -22,9 +22,240 @@
   <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
   <!-- ======================================================================= -->
+  <!-- VIEW 0: LANDING PAGE PUBLIK SHE APD HUB (0ms SPA TRANSITION)            -->
+  <!-- ======================================================================= -->
+  <div id="view-landing" class="lp-shell">
+    <header class="lp-nav-wrap">
+      <nav class="lp-nav" aria-label="Navigasi Beranda">
+        <a href="#view-landing" class="lp-brand" onclick="event.preventDefault();scrollToLandingSection('view-landing')">
+          <div class="brand-shield-box" id="landingLogoBox" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
+          </div>
+          <div class="lp-brand-text">
+            <div class="lp-brand-title" id="landingAppName">SHE APD Hub</div>
+            <div class="lp-brand-sub" id="landingOrgName">Personal Protective Equipment Management</div>
+          </div>
+        </a>
+
+        <div class="lp-nav-links">
+          <button type="button" class="lp-nav-link" onclick="scrollToLandingSection('lp-fitur')">Fitur Utama</button>
+          <button type="button" class="lp-nav-link" onclick="scrollToLandingSection('lp-alur')">Alur Kerja</button>
+          <button type="button" class="lp-nav-link" onclick="scrollToLandingSection('lp-kepatuhan')">Kepatuhan K3</button>
+        </div>
+
+        <div class="lp-nav-actions">
+          <button type="button" class="icon-circle-btn" onclick="toggleTheme()" aria-label="Ganti Mode Gelap atau Terang" title="Ganti Tema">
+            <svg id="themeIconLanding" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+          <button type="button" class="btn btn-primary btn-pill" onclick="showLoginView()">
+            <span>Masuk ke Portal</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </button>
+        </div>
+      </nav>
+    </header>
+
+    <main class="lp-container">
+      <!-- Hero Asymmetric Bento -->
+      <section class="lp-hero" aria-labelledby="lpHeroHeading">
+        <div>
+          <div class="lp-eyebrow">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>Portal Distribusi &amp; Kepatuhan APD Terpadu</span>
+          </div>
+          <h1 id="lpHeroHeading" class="lp-hero-title">
+            Setiap APD Tercatat Akurat, <span class="lp-hero-highlight">Siap Pakai, dan Mudah Diaudit.</span>
+          </h1>
+          <p class="lp-hero-desc">
+            Pusatkan pengajuan APD multi-item antar departemen, verifikasi cepat oleh Admin SHE, pemotongan stok gudang otomatis, pemantauan masa pakai berkala, hingga penerbitan Berita Acara Serah Terima (BAST) PDF resmi dalam satu antarmuka tanpa jeda.
+          </p>
+          <div class="lp-hero-cta">
+            <button type="button" class="btn btn-primary btn-pill lp-btn-lg" onclick="showLoginView()">
+              <span>Masuk ke Sistem</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </button>
+            <button type="button" class="btn btn-secondary btn-pill lp-btn-lg" onclick="scrollToLandingSection('lp-fitur')">
+              <span>Jelajahi Fitur</span>
+            </button>
+          </div>
+          <div class="lp-trust-grid" aria-label="Keunggulan arsitektur aplikasi">
+            <div class="lp-trust-item">
+              <div class="lp-trust-val">Multi-Dept</div>
+              <div class="lp-trust-lbl">Kontrol hak akses RBAC</div>
+            </div>
+            <div class="lp-trust-item">
+              <div class="lp-trust-val">BAST PDF</div>
+              <div class="lp-trust-lbl">Siap cetak resolusi tajam</div>
+            </div>
+            <div class="lp-trust-item">
+              <div class="lp-trust-val">0ms SPA</div>
+              <div class="lp-trust-lbl">Navigasi instan &amp; SWR</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bento Visual Preview Showcase -->
+        <aside class="lp-preview-card" aria-label="Pratinjau ringkasan kontrol stok dan serah terima APD">
+          <div class="lp-preview-head">
+            <div>
+              <div style="font-family:var(--font-display);font-weight:800;font-size:15px;">Ringkasan Kendali APD</div>
+              <div style="font-size:12px;color:var(--text-muted);">Simulasi pemantauan gudang &amp; verifikasi SHE</div>
+            </div>
+            <span class="badge-pill badge-mint">Aktif</span>
+          </div>
+
+          <div class="lp-stock-row">
+            <div class="lp-stock-top">
+              <span>Helm Safety Standar ANSI</span>
+              <span class="badge-pill badge-mint">Stok Aman</span>
+            </div>
+            <div class="lp-meter safe"><span style="width:86%;"></span></div>
+          </div>
+
+          <div class="lp-stock-row">
+            <div class="lp-stock-top">
+              <span>Sepatu Safety Steel Toe</span>
+              <span class="badge-pill badge-warn">Perlu Restock</span>
+            </div>
+            <div class="lp-meter warn"><span style="width:42%;"></span></div>
+          </div>
+
+          <div class="lp-stock-row">
+            <div class="lp-stock-top">
+              <span>Sarung Tangan &amp; Kacamata K3</span>
+              <span class="badge-pill badge-mint">Siap Distribusi</span>
+            </div>
+            <div class="lp-meter safe"><span style="width:74%;"></span></div>
+          </div>
+
+          <div class="lp-bast-preview">
+            <div>
+              <small>Verifikasi Admin SHE &rarr; Otomatis Potong Stok</small>
+              <strong style="font-family:var(--font-display);font-size:14.5px;">BAST PDF &amp; Masa Pakai Terjadwal</strong>
+            </div>
+            <span class="badge-pill badge-glass">Siap Cetak</span>
+          </div>
+        </aside>
+      </section>
+
+      <!-- Fitur Utama -->
+      <section id="lp-fitur" class="lp-section" aria-labelledby="lpFiturHeading">
+        <div class="lp-section-head">
+          <h2 id="lpFiturHeading" class="lp-section-title">Dirancang Khusus untuk Operasional SHE &amp; Seluruh Departemen</h2>
+          <p class="lp-section-sub">Menggantikan pencatatan manual dan spreadsheet terpencar dengan alur pengajuan, stok, dan dokumentasi serah terima yang rapi.</p>
+        </div>
+
+        <div class="lp-features-grid">
+          <article class="lp-feature-card">
+            <div class="lp-feature-ico">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M15 8h2"/><path d="M15 12h2"/><path d="M6 16c.6-1.5 1.8-2 3-2s2.4.5 3 2"/></svg>
+            </div>
+            <h3>Auto-Fill Database Karyawan</h3>
+            <p>Cukup ketik NIK atau nama karyawan untuk mengisi identitas pengambil secara otomatis, sekaligus mengecek riwayat jatuh tempo APD yang pernah diterima.</p>
+          </article>
+
+          <article class="lp-feature-card">
+            <div class="lp-feature-ico">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+            </div>
+            <h3>Pengajuan Multi-Item &amp; Bukti Foto</h3>
+            <p>Ajukan beberapa kategori APD dalam satu transaksi dengan pilihan jenis pengajuan (Baru, Penggantian Rusak, atau Habis Masa Pakai) lengkap dengan unggah foto bukti.</p>
+          </article>
+
+          <article class="lp-feature-card">
+            <div class="lp-feature-ico">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            </div>
+            <h3>Verifikasi Satu Klik &amp; Potong Stok</h3>
+            <p>Saat Admin SHE menyetujui pengajuan, status langsung selesai diambil, saldo Master APD otomatis berkurang, dan jadwal jatuh tempo berikutnya tersimpan akurat.</p>
+          </article>
+
+          <article class="lp-feature-card">
+            <div class="lp-feature-ico">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            </div>
+            <h3>Cetak &amp; Unduh BAST PDF Resmi</h3>
+            <p>Tampilan langsung mode PDF dengan hasil cetak tajam untuk Berita Acara Serah Terima (BAST), disertai pengaturan mode background dokumen (Minimal, Corporate, atau Custom).</p>
+          </article>
+
+          <article class="lp-feature-card">
+            <div class="lp-feature-ico">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+            </div>
+            <h3>Master APD &amp; Riwayat Stok Masuk</h3>
+            <p>Kelola katalog APD, peringatan stok minimum, pencatatan restock vendor/PO, serta fitur edit dan hapus riwayat stok masuk yang langsung menyesuaikan saldo gudang.</p>
+          </article>
+
+          <article class="lp-feature-card">
+            <div class="lp-feature-ico">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            </div>
+            <h3>Analitik Distribusi &amp; Ekspor Laporan</h3>
+            <p>Visualisasi tren distribusi bulanan, sebaran per departemen, filter jatuh tempo (3 bulan–5 tahun), serta ekspor Excel (.csv) dan PDF laporan untuk kebutuhan audit K3.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- Alur Kerja -->
+      <section id="lp-alur" class="lp-section" aria-labelledby="lpAlurHeading">
+        <div class="lp-section-head">
+          <h2 id="lpAlurHeading" class="lp-section-title">Alur Kerja Ringkas dari Pengajuan hingga Audit</h2>
+          <p class="lp-section-sub">Setiap tahap tercatat di Google Sheets sebagai pusat data yang aman dan dapat ditelusuri kapan saja.</p>
+        </div>
+
+        <ol class="lp-workflow-grid">
+          <li class="lp-step-card">
+            <span class="lp-step-num">01</span>
+            <h3>Ajukan Kebutuhan APD</h3>
+            <p>Perwakilan departemen atau Admin SHE memilih karyawan, jenis pengajuan, dan daftar item APD yang dibutuhkan.</p>
+          </li>
+          <li class="lp-step-card">
+            <span class="lp-step-num">02</span>
+            <h3>Verifikasi oleh Admin SHE</h3>
+            <p>Admin SHE memeriksa validitas permintaan, menentukan periode jatuh tempo penggantian, dan menyetujui serah terima.</p>
+          </li>
+          <li class="lp-step-card">
+            <span class="lp-step-num">03</span>
+            <h3>Stok Potong &amp; BAST Terbit</h3>
+            <p>Saldo gudang otomatis terupdate dan dokumen Berita Acara Serah Terima (BAST) PDF langsung siap diunduh atau dicetak.</p>
+          </li>
+          <li class="lp-step-card">
+            <span class="lp-step-num">04</span>
+            <h3>Monitoring Jatuh Tempo</h3>
+            <p>Dashboard dan Laporan K3 memantau APD yang mendekati atau melewati masa pakai agar keselamatan kerja selalu terjaga.</p>
+          </li>
+        </ol>
+      </section>
+
+      <!-- CTA Banner -->
+      <section id="lp-kepatuhan" class="lp-cta-banner" aria-labelledby="lpCtaHeading">
+        <div>
+          <h2 id="lpCtaHeading">Siap Mengelola Distribusi APD Tanpa Delay?</h2>
+          <p>Masuk menggunakan akun departemen atau akun Admin SHE Anda untuk mengakses dashboard, pengajuan APD, dan laporan kepatuhan.</p>
+        </div>
+        <button type="button" class="lp-cta-mint-btn" onclick="showLoginView()">
+          <span>Masuk ke Portal Sekarang</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </button>
+      </section>
+    </main>
+
+    <footer class="lp-footer">
+      <div>
+        <strong id="landingFooterBrand">SHE APD Hub</strong> &bull; Personal Protective Equipment Management
+      </div>
+      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+        <span>Akun pengguna dikelola oleh Admin SHE</span>
+        <button type="button" class="btn btn-sm btn-secondary" onclick="scrollToLandingSection('view-landing')">Ke Atas</button>
+        <button type="button" class="btn btn-sm btn-primary" onclick="showLoginView()">Masuk</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ======================================================================= -->
   <!-- VIEW 1: HALAMAN LOGIN (SPLIT-SCREEN ORGANIC WAVE)                       -->
   <!-- ======================================================================= -->
-  <div id="view-login" class="login-backdrop">
+  <div id="view-login" class="login-backdrop d-none">
     <div class="login-card">
       <!-- Sisi Kiri: Brand & Ilustrasi Vektor K3/APD -->
       <div class="login-left">
@@ -101,6 +332,7 @@
       <!-- Sisi Kanan: Panel Autentikasi Gelap (#163832) -->
       <div class="login-right">
         <div class="login-form-wrap">
+          <div class="lp-back-home-row"><button type="button" class="link-back-home" onclick="showLandingView()">&larr; Kembali ke Beranda</button></div>
           <h1 class="login-heading">Selamat Datang</h1>
           <p class="login-subheading">Masuk ke portal SHE APD Management System</p>
 

@@ -9,7 +9,7 @@ const SATUAN_APD = ['Pcs', 'Pasang', 'Set', 'Box'];
 const PERIODE_JATUH_TEMPO = ['3 Bulan', '6 Bulan', '1 Tahun', '3 Tahun', '5 Tahun'];
 
 const BACA = {};
-'auth.branding auth.boot dash.data master.list karyawan.list pengajuan.context antrean.list laporan.data users.list settings.get'
+'auth.branding auth.boot app.preloadAll dash.data master.list karyawan.list pengajuan.context antrean.list laporan.data users.list settings.get'
   .split(/\s+/).forEach(a => { BACA[a] = 1; });
 
 const AppState = {
@@ -158,7 +158,7 @@ const Muat = {
     if (this._count === 1 && !this._timer) {
       this._timer = setTimeout(() => {
         if (this._count > 0) document.getElementById('topProgressBar')?.classList.add('active');
-      }, 90);
+      }, 250);
     }
   },
   selesai() {
@@ -186,11 +186,13 @@ function toggleTheme() {
 }
 
 function updateThemeIcons(theme) {
-  const iconEl = document.getElementById('themeIconDesktop');
-  if (!iconEl) return;
-  iconEl.innerHTML = theme === 'dark'
+  const svgMarkup = theme === 'dark'
     ? '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>'
     : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+  ['themeIconDesktop', 'themeIconLanding'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = svgMarkup;
+  });
 }
 
 function openModal(id) {
@@ -432,21 +434,26 @@ function applyBranding(b) {
   const bgUrl = (b.loginBgUrl || '').trim();
 
   document.title = appName + ' — Sistem Management APD';
-  const lApp = document.getElementById('loginAppName');
-  const lOrg = document.getElementById('loginOrgName');
-  if (lApp) lApp.textContent = appName;
-  if (lOrg) lOrg.textContent = orgName;
+  ['loginAppName', 'landingAppName', 'landingFooterBrand'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = appName;
+  });
+  ['loginOrgName', 'landingOrgName'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = orgName;
+  });
 
-  const loginLogoBox = document.getElementById('loginLogoBox');
-  if (loginLogoBox) {
+  ['loginLogoBox', 'landingLogoBox'].forEach(id => {
+    const box = document.getElementById(id);
+    if (!box) return;
     if (logoUrl) {
-      loginLogoBox.classList.add('has-custom-logo');
-      loginLogoBox.innerHTML = `<img src="${esc(logoUrl)}" alt="${esc(appName)}" onerror="const p=this.parentElement;if(p){p.classList.remove('has-custom-logo');p.innerHTML=DEFAULT_SHIELD_SVG;}">`;
+      box.classList.add('has-custom-logo');
+      box.innerHTML = `<img src="${esc(logoUrl)}" alt="${esc(appName)}" onerror="const p=this.parentElement;if(p){p.classList.remove('has-custom-logo');p.innerHTML=DEFAULT_SHIELD_SVG;}">`;
     } else {
-      loginLogoBox.classList.remove('has-custom-logo');
-      loginLogoBox.innerHTML = DEFAULT_SHIELD_SVG;
+      box.classList.remove('has-custom-logo');
+      box.innerHTML = DEFAULT_SHIELD_SVG;
     }
-  }
+  });
 
   const railBtn = document.getElementById('railBrandBtn');
   if (railBtn) railBtn.title = appName;
@@ -469,8 +476,8 @@ const Sesi = {
   get uid() { return (this.me && this.me.user_id) || 'anon'; },
   load() {
     try {
-      this.token = sessionStorage.getItem('apd_token') || '';
-      const rawMe = sessionStorage.getItem('apd_me');
+      this.token = localStorage.getItem('apd_token') || sessionStorage.getItem('apd_token') || '';
+      const rawMe = localStorage.getItem('apd_me') || sessionStorage.getItem('apd_me');
       this.me = rawMe ? JSON.parse(rawMe) : null;
     } catch (e) { this.token = ''; this.me = null; }
   },
@@ -478,17 +485,17 @@ const Sesi = {
     this.token = token;
     this.me = me;
     try {
-      sessionStorage.setItem('apd_token', token);
-      sessionStorage.setItem('apd_me', JSON.stringify(me));
+      localStorage.setItem('apd_token', token);
+      localStorage.setItem('apd_me', JSON.stringify(me));
     } catch (e) {}
   },
   simpanToken(token) {
     this.token = token;
-    try { sessionStorage.setItem('apd_token', token); } catch (e) {}
+    try { localStorage.setItem('apd_token', token); } catch (e) {}
   },
   bootTersimpan() {
     try {
-      const raw = sessionStorage.getItem('apd_boot_' + this.uid);
+      const raw = localStorage.getItem('apd_boot_' + this.uid) || sessionStorage.getItem('apd_boot_' + this.uid);
       return raw ? JSON.parse(raw) : null;
     } catch (e) { return null; }
   },
@@ -497,8 +504,8 @@ const Sesi = {
     if (b && b.me) {
       this.me = b.me;
       try {
-        sessionStorage.setItem('apd_me', JSON.stringify(b.me));
-        sessionStorage.setItem('apd_boot_' + this.uid, JSON.stringify(b));
+        localStorage.setItem('apd_me', JSON.stringify(b.me));
+        localStorage.setItem('apd_boot_' + this.uid, JSON.stringify(b));
       } catch (e) {}
     }
     if (b && b.branding) applyBranding(b.branding);
@@ -511,9 +518,10 @@ const Sesi = {
     AppState.boot = null;
     Data.hapusSemua(prevUid);
     try {
-      sessionStorage.removeItem('apd_token');
-      sessionStorage.removeItem('apd_me');
-      sessionStorage.removeItem('apd_boot_' + prevUid);
+      ['apd_token', 'apd_me', 'apd_boot_' + prevUid].forEach(k => {
+        localStorage.removeItem(k);
+        sessionStorage.removeItem(k);
+      });
     } catch (e) {}
   },
   berakhir(msg) {
@@ -712,7 +720,20 @@ const Data = {
     this.epoch++;
     AppState._renderedSig = {};
     AppState._scrollPos = {};
-    try { sessionStorage.removeItem('swr_' + (uid || Sesi.uid)); } catch (e) {}
+    try {
+      localStorage.removeItem('swr_' + (uid || Sesi.uid));
+      sessionStorage.removeItem('swr_' + (uid || Sesi.uid));
+    } catch (e) {}
+  },
+  terapkanPreload(preloadRes) {
+    const map = preloadRes && preloadRes.map;
+    if (!map || typeof map !== 'object') return;
+    const now = Date.now();
+    Object.keys(map).forEach(act => {
+      const k = this.kunci(act, {});
+      this.c[k] = { d: map[act], t: now, h: hashData(map[act]), basi: false, tulis: false };
+    });
+    this.simpanSesi();
   },
   prefetch(daftar, segera = false) {
     const f = () => {
@@ -733,15 +754,16 @@ const Data = {
           .sort((a, b) => Data.c[b].t - Data.c[a].t)
           .slice(0, 24)
           .forEach(k => { o[k] = Data.c[k]; });
-        sessionStorage.setItem('swr_' + Sesi.uid, JSON.stringify(o));
+        localStorage.setItem('swr_' + Sesi.uid, JSON.stringify(o));
       } catch (e) {}
     };
     if (window.requestIdleCallback) requestIdleCallback(tulisStorage, { timeout: 1500 });
     else tulisStorage();
-  }, 1200),
+  }, 600),
   pulihkanSesi() {
     try {
-      const o = JSON.parse(sessionStorage.getItem('swr_' + Sesi.uid) || '{}');
+      const raw = localStorage.getItem('swr_' + Sesi.uid) || sessionStorage.getItem('swr_' + Sesi.uid) || '{}';
+      const o = JSON.parse(raw);
       Object.keys(o).forEach(k => {
         o[k].basi = true;
         Data.c[k] = o[k];
@@ -853,13 +875,17 @@ function renderSection(pageId, opts = {}) {
   }
 
   let skelTimer = null;
-  if (!opts.silent) {
+  if (!opts.silent && opts.paksa) {
     if (el.innerHTML.trim()) el.classList.add('is-reloading');
     else {
       skelTimer = setTimeout(() => {
         if (seq === AppState.navSeq) el.innerHTML = buildSkeletonHtml();
-      }, 90);
+      }, 180);
     }
+  } else if (!opts.silent && !el.innerHTML.trim()) {
+    skelTimer = setTimeout(() => {
+      if (seq === AppState.navSeq) el.innerHTML = buildSkeletonHtml();
+    }, 180);
   }
 
   Promise.all(queries.map(q => Q(q[0], q[1], { paksa: !!opts.paksa })))
@@ -924,14 +950,29 @@ const _lastIntent = {};
 // 5. AUTENTIKASI, LOGIN, LOGOUT & SHELL HEADER/NAV
 // ============================================================================
 
+function showLandingView() {
+  document.getElementById('view-landing')?.classList.remove('d-none');
+  document.getElementById('view-login')?.classList.add('d-none');
+  document.getElementById('view-app')?.classList.add('d-none');
+  window.scrollTo(0, 0);
+}
+
+function scrollToLandingSection(id) {
+  const target = document.getElementById(id);
+  if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 function showLoginView() {
-  document.getElementById('view-login').classList.remove('d-none');
-  document.getElementById('view-app').classList.add('d-none');
+  document.getElementById('view-landing')?.classList.add('d-none');
+  document.getElementById('view-login')?.classList.remove('d-none');
+  document.getElementById('view-app')?.classList.add('d-none');
+  window.scrollTo(0, 0);
 }
 
 function showAppView() {
-  document.getElementById('view-login').classList.add('d-none');
-  document.getElementById('view-app').classList.remove('d-none');
+  document.getElementById('view-landing')?.classList.add('d-none');
+  document.getElementById('view-login')?.classList.add('d-none');
+  document.getElementById('view-app')?.classList.remove('d-none');
 }
 
 function togglePasswordVisibility(inputId, btn) {
@@ -974,10 +1015,10 @@ function handleLoginSubmit(e) {
   btn.innerHTML = '<span>Memverifikasi...</span>';
 
   Data.hapusSemua();
-  // Login + Boot + Dashboard dalam 1 panggilan tunggal (Turbo2)
+  // Login + Boot + Dashboard + Preload Seluruh Menu dalam 1 panggilan tunggal (Instant UX)
   T('auth.login', { username: uname, password: pass }, {
     lengkap: true,
-    sesudah: [['auth.boot', {}], ['dash.data', {}]]
+    sesudah: [['auth.boot', {}], ['dash.data', {}], ['app.preloadAll', {}]]
   }).then(res => {
     btn.disabled = false;
     btn.innerHTML = `<span>Masuk ke Sistem</span>${ico('shield', 18)}`;
@@ -985,8 +1026,12 @@ function handleLoginSubmit(e) {
 
     const bootRes = res.sesudah && res.sesudah[0];
     const dashRes = res.sesudah && res.sesudah[1];
+    const preloadRes = res.sesudah && res.sesudah[2];
     if (dashRes && dashRes.ok) {
-      Data.c[Data.kunci('dash.data', {})] = { d: dashRes.data, t: Date.now(), h: hashData(dashRes.data) };
+      Data.c[Data.kunci('dash.data', {})] = { d: dashRes.data, t: Date.now(), h: hashData(dashRes.data), basi: false, tulis: false };
+    }
+    if (preloadRes && preloadRes.ok) {
+      Data.terapkanPreload(preloadRes.data);
     }
     if (bootRes && bootRes.ok) {
       Sesi.terapkanBoot(bootRes.data);
@@ -1002,18 +1047,58 @@ function handleLoginSubmit(e) {
   });
 }
 
+function schedulePreRenderSections() {
+  const roleMenus = (AppState.boot?.me?.role === 'Admin SHE')
+    ? ['pengajuan', 'antrean', 'master', 'laporan', 'karyawan', 'pengguna', 'pengaturan']
+    : ['pengajuan', 'antrean', 'master'];
+  const queue = roleMenus.filter(id => {
+    if (id === AppState.currentPage) return false;
+    const sec = document.getElementById('sec-' + id);
+    const qs = PAGE_LOADERS[id] ? PAGE_LOADERS[id]() : [];
+    return sec && !sec.innerHTML.trim() && qs.length && qs.every(q => Data.c[Data.kunci(q[0], q[1])]);
+  });
+  const step = () => {
+    if (!queue.length || !Sesi.token) return;
+    const nextId = queue.shift();
+    const el = document.getElementById('sec-' + nextId);
+    const qs = PAGE_LOADERS[nextId] ? PAGE_LOADERS[nextId]() : [];
+    if (el && !el.innerHTML.trim() && qs.every(q => Data.c[Data.kunci(q[0], q[1])])) {
+      const results = qs.map(q => Data.c[Data.kunci(q[0], q[1])].d);
+      const hashes = qs.map(q => Data.c[Data.kunci(q[0], q[1])].h);
+      drawSectionContent(nextId, el, results);
+      AppState._renderedSig[nextId] = getSectionSignature_(nextId, hashes);
+    }
+    if (queue.length) {
+      if (window.requestIdleCallback) requestIdleCallback(step, { timeout: 600 });
+      else setTimeout(step, 28);
+    }
+  };
+  if (queue.length) {
+    if (window.requestIdleCallback) requestIdleCallback(step, { timeout: 400 });
+    else setTimeout(step, 35);
+  }
+}
+
 function enterWorkspace() {
   showAppView();
   document.getElementById('loginPassword').value = '';
   navigateTo('dashboard');
-  // Prefetch batch seluruh menu sesuai role setelah frame awal selesai dicat (0ms perpindahan menu)
+
   const roleMenus = (AppState.boot?.me?.role === 'Admin SHE')
     ? ['pengajuan', 'antrean', 'master', 'laporan', 'karyawan', 'pengguna', 'pengaturan']
     : ['pengajuan', 'antrean', 'master'];
-  const prefList = roleMenus.reduce((acc, id) => {
+  const missingQueries = roleMenus.reduce((acc, id) => {
     return PAGE_LOADERS[id] ? acc.concat(PAGE_LOADERS[id]()) : acc;
-  }, []);
-  requestAnimationFrame(() => setTimeout(() => Data.prefetch(prefList, true), 30));
+  }, []).filter(x => !Data.c[Data.kunci(x[0], x[1] || {})]);
+
+  if (missingQueries.length) {
+    API.panggil('app.preloadAll', {}, { diam: true }).then(res => {
+      Data.terapkanPreload(res);
+      schedulePreRenderSections();
+    }).catch(() => {});
+  } else {
+    schedulePreRenderSections();
+  }
 }
 
 function handleLogout() {
@@ -1952,20 +2037,36 @@ function handleDuePeriodChange(idPengajuan, idDetail, periode, status) {
 
 function approveRequest(id) {
   const periodOverrides = collectPeriodOverrides(id);
+  const antKey = Data.kunci('antrean.list', {});
+  const antCache = Data.c[antKey];
+  if (antCache && antCache.d && antCache.d.requests) {
+    const req = antCache.d.requests.find(x => x.id_pengajuan === id);
+    if (req) {
+      req.status = 'Selesai';
+      req.tanggal_serah_terima = todayIso();
+      req.catatan_admin = req.catatan_admin || 'Disetujui & APD telah selesai diambil.';
+    }
+    antCache.t = Date.now();
+    renderSection('antrean', { silent: true });
+  }
+  showToast(`Pengajuan ${id} disetujui — APD selesai diambil!`, 'success');
   T('antrean.approve', { id_pengajuan: id, periodOverrides }, {
+    diam: true,
     sesudah: [['antrean.list', {}], ['master.list', {}], ['dash.data', {}], ['auth.boot', {}]]
   }).then(() => {
-    showToast(`Pengajuan ${id} disetujui — APD selesai diambil & stok terpotong!`, 'success');
-    renderSection('antrean', { silent: true });
-  }).catch(err => showToast(err.message, 'danger'));
+    if (AppState.currentPage === 'antrean') renderSection('antrean', { silent: true });
+  }).catch(err => {
+    showToast(err.message, 'danger');
+    renderSection('antrean', { silent: true, paksa: true });
+  });
 }
 
 function openEditRequestModal(id) {
   const req = (AppState._antreanRequests || []).find(r => r.id_pengajuan === id);
   if (!req) return showToast('Data pengajuan tidak ditemukan.', 'warning');
   const isAdmin = AppState.boot?.me?.role === 'Admin SHE';
-
-  Q('master.list', {}).then(mData => {
+  const masterSync = Data.ambilSync('master.list', {});
+  const openWithMaster = mData => {
     const master = (mData && mData.items) || [];
     AppState._editReqMaster = master;
     AppState._editReqDraft = {
@@ -2034,7 +2135,9 @@ function openEditRequestModal(id) {
         </div>
       </form>`;
     openModal('formModal');
-  }).catch(err => showToast(err.message, 'danger'));
+  };
+  if (masterSync.hit) openWithMaster(masterSync.d);
+  else Q('master.list', {}).then(openWithMaster).catch(err => showToast(err.message, 'danger'));
 }
 
 function renderEditReqItemsHtml() {
@@ -2074,12 +2177,31 @@ function saveEditRequestModal(e) {
     items: d.items
   };
   closeModal('formModal');
+  const antKey = Data.kunci('antrean.list', {});
+  const antCache = Data.c[antKey];
+  if (antCache && antCache.d && antCache.d.requests) {
+    const req = antCache.d.requests.find(x => x.id_pengajuan === d.id_pengajuan);
+    if (req) {
+      req.nik_karyawan = payload.nik_karyawan;
+      req.nama_pemohon = payload.nama_pemohon;
+      req.jabatan = payload.jabatan;
+      req.department = payload.department;
+      req.jenis_pengajuan = payload.jenis_pengajuan;
+      req.alasan = payload.alasan;
+      if (payload.catatan_admin !== undefined) req.catatan_admin = payload.catatan_admin;
+    }
+    renderSection('antrean', { silent: true });
+  }
+  showToast(`Permintaan ${d.id_pengajuan} diperbarui.`, 'success');
   T('antrean.update', payload, {
+    diam: true,
     sesudah: [['antrean.list', {}], ['master.list', {}], ['dash.data', {}], ['auth.boot', {}]]
   }).then(() => {
-    showToast(`Permintaan ${d.id_pengajuan} berhasil diperbarui.`, 'success');
-    renderSection('antrean', { silent: true });
-  }).catch(err => showToast(err.message, 'danger'));
+    if (AppState.currentPage === 'antrean') renderSection('antrean', { silent: true });
+  }).catch(err => {
+    showToast(err.message, 'danger');
+    renderSection('antrean', { silent: true, paksa: true });
+  });
 }
 
 function openDeleteRequestModal(id) {
@@ -2100,12 +2222,20 @@ function openDeleteRequestModal(id) {
 
 function confirmDeleteRequest(id) {
   closeModal('formModal');
-  T('antrean.delete', { id_pengajuan: id }, {
-    sesudah: [['antrean.list', {}], ['master.list', {}], ['dash.data', {}], ['auth.boot', {}]]
-  }).then(() => {
-    showToast(`Riwayat permintaan ${id} telah dihapus.`, 'info');
+  const antKey = Data.kunci('antrean.list', {});
+  const antCache = Data.c[antKey];
+  if (antCache && antCache.d && antCache.d.requests) {
+    antCache.d.requests = antCache.d.requests.filter(x => x.id_pengajuan !== id);
     renderSection('antrean', { silent: true });
-  }).catch(err => showToast(err.message, 'danger'));
+  }
+  showToast(`Riwayat permintaan ${id} dihapus.`, 'info');
+  T('antrean.delete', { id_pengajuan: id }, {
+    diam: true,
+    sesudah: [['antrean.list', {}], ['master.list', {}], ['dash.data', {}], ['auth.boot', {}]]
+  }).catch(err => {
+    showToast(err.message, 'danger');
+    renderSection('antrean', { silent: true, paksa: true });
+  });
 }
 
 function openRejectModal(id) {
@@ -2128,22 +2258,42 @@ function submitRejectRequest(e, id) {
   e.preventDefault();
   const catatan = document.getElementById('rejectReasonInput').value.trim();
   closeModal('formModal');
-  T('antrean.reject', { id_pengajuan: id, catatan_admin: catatan }, {
-    sesudah: [['antrean.list', {}], ['dash.data', {}], ['auth.boot', {}]]
-  }).then(() => {
-    showToast(`Pengajuan ${id} ditolak.`, 'warning');
+  const antKey = Data.kunci('antrean.list', {});
+  const antCache = Data.c[antKey];
+  if (antCache && antCache.d && antCache.d.requests) {
+    const req = antCache.d.requests.find(x => x.id_pengajuan === id);
+    if (req) { req.status = 'Ditolak'; req.catatan_admin = catatan; }
     renderSection('antrean', { silent: true });
-  }).catch(err => showToast(err.message, 'danger'));
+  }
+  showToast(`Pengajuan ${id} ditolak.`, 'warning');
+  T('antrean.reject', { id_pengajuan: id, catatan_admin: catatan }, {
+    diam: true,
+    sesudah: [['antrean.list', {}], ['dash.data', {}], ['auth.boot', {}]]
+  }).catch(err => {
+    showToast(err.message, 'danger');
+    renderSection('antrean', { silent: true, paksa: true });
+  });
 }
 
 function confirmHandover(id) {
   const periodOverrides = collectPeriodOverrides(id);
+  const antKey = Data.kunci('antrean.list', {});
+  const antCache = Data.c[antKey];
+  if (antCache && antCache.d && antCache.d.requests) {
+    const req = antCache.d.requests.find(x => x.id_pengajuan === id);
+    if (req) { req.status = 'Selesai'; req.tanggal_serah_terima = todayIso(); }
+    renderSection('antrean', { silent: true });
+  }
+  showToast(`Serah terima ${id} selesai!`, 'success');
   T('antrean.handover', { id_pengajuan: id, periodOverrides }, {
+    diam: true,
     sesudah: [['antrean.list', {}], ['master.list', {}], ['dash.data', {}], ['auth.boot', {}]]
   }).then(() => {
-    showToast(`Serah terima ${id} selesai! Stok otomatis terpotong & jatuh tempo tersimpan.`, 'success');
-    renderSection('antrean', { silent: true });
-  }).catch(err => showToast(err.message, 'danger'));
+    if (AppState.currentPage === 'antrean') renderSection('antrean', { silent: true });
+  }).catch(err => {
+    showToast(err.message, 'danger');
+    renderSection('antrean', { silent: true, paksa: true });
+  });
 }
 
 function previewBastPdf(id, bgMode) {
@@ -2357,12 +2507,27 @@ function saveMasterItem(e) {
     masa_pakai_standar: document.getElementById('mMasa').value
   };
   closeModal('formModal');
+  const mKey = Data.kunci('master.list', {});
+  const mCache = Data.c[mKey];
+  if (mCache && mCache.d && mCache.d.items) {
+    if (payload.kode_apd) {
+      const idx = mCache.d.items.findIndex(x => x.kode_apd === payload.kode_apd);
+      if (idx > -1) Object.assign(mCache.d.items[idx], payload);
+    } else {
+      mCache.d.items.unshift(Object.assign({ kode_apd: 'BARU', status_aktif: 'Aktif' }, payload));
+    }
+    renderSection('master', { silent: true });
+  }
+  showToast('Data Master APD disimpan.', 'success');
   T('master.save', payload, {
+    diam: true,
     sesudah: [['master.list', {}], ['dash.data', {}], ['pengajuan.context', {}]]
   }).then(() => {
-    showToast('Data Master APD berhasil disimpan.', 'success');
-    renderSection('master', { silent: true });
-  }).catch(err => showToast(err.message, 'danger'));
+    if (AppState.currentPage === 'master') renderSection('master', { silent: true });
+  }).catch(err => {
+    showToast(err.message, 'danger');
+    renderSection('master', { silent: true, paksa: true });
+  });
 }
 
 function toggleMasterStatus(kode) {
@@ -2436,13 +2601,32 @@ function submitStokMasuk(e) {
     keterangan: document.getElementById('smKet').value.trim()
   };
   closeModal('formModal');
+  const mKey = Data.kunci('master.list', {});
+  const mCache = Data.c[mKey];
+  if (mCache && mCache.d) {
+    const it = (mCache.d.items || []).find(x => x.kode_apd === payload.kode_apd);
+    if (!idMasuk && it) {
+      it.stok_tersedia = Number(it.stok_tersedia || 0) + payload.jumlah_masuk;
+      if (mCache.d.stockIn) {
+        mCache.d.stockIn.unshift(Object.assign({ id_masuk: 'PROSES...', nama_apd: it.nama_apd }, payload));
+      }
+    } else if (idMasuk && mCache.d.stockIn) {
+      const rec = mCache.d.stockIn.find(s => s.id_masuk === idMasuk);
+      if (rec) Object.assign(rec, payload);
+    }
+    renderSection('master', { silent: true });
+  }
+  showToast(idMasuk ? `Riwayat stok masuk ${idMasuk} diperbarui.` : 'Stok masuk dicatat & saldo diperbarui.', 'success');
   const action = idMasuk ? 'stok.update' : 'stok.masuk';
   T(action, payload, {
+    diam: true,
     sesudah: [['master.list', {}], ['dash.data', {}], ['auth.boot', {}]]
-  }).then(r => {
-    showToast(idMasuk ? `Riwayat stok masuk ${idMasuk} diperbarui.` : `Stok masuk ${r.id_masuk} tercatat! Stok terbaru: ${r.stok_tersedia}`, 'success');
-    renderSection('master', { silent: true });
-  }).catch(err => showToast(err.message, 'danger'));
+  }).then(() => {
+    if (AppState.currentPage === 'master') renderSection('master', { silent: true });
+  }).catch(err => {
+    showToast(err.message, 'danger');
+    renderSection('master', { silent: true, paksa: true });
+  });
 }
 
 function openDeleteStokMasukModal(idMasuk) {
@@ -2459,12 +2643,25 @@ function openDeleteStokMasukModal(idMasuk) {
 
 function confirmDeleteStokMasuk(idMasuk) {
   closeModal('formModal');
-  T('stok.delete', { id_masuk: idMasuk }, {
-    sesudah: [['master.list', {}], ['dash.data', {}], ['auth.boot', {}]]
-  }).then(() => {
-    showToast(`Riwayat stok masuk ${idMasuk} berhasil dihapus.`, 'info');
+  const mKey = Data.kunci('master.list', {});
+  const mCache = Data.c[mKey];
+  if (mCache && mCache.d && mCache.d.stockIn) {
+    const rec = mCache.d.stockIn.find(s => s.id_masuk === idMasuk);
+    if (rec && mCache.d.items) {
+      const it = mCache.d.items.find(x => x.kode_apd === rec.kode_apd);
+      if (it) it.stok_tersedia = Math.max(0, Number(it.stok_tersedia || 0) - Number(rec.jumlah_masuk || 0));
+    }
+    mCache.d.stockIn = mCache.d.stockIn.filter(s => s.id_masuk !== idMasuk);
     renderSection('master', { silent: true });
-  }).catch(err => showToast(err.message, 'danger'));
+  }
+  showToast(`Riwayat stok masuk ${idMasuk} dihapus.`, 'info');
+  T('stok.delete', { id_masuk: idMasuk }, {
+    diam: true,
+    sesudah: [['master.list', {}], ['dash.data', {}], ['auth.boot', {}]]
+  }).catch(err => {
+    showToast(err.message, 'danger');
+    renderSection('master', { silent: true, paksa: true });
+  });
 }
 
 // ============================================================================
@@ -2850,12 +3047,24 @@ function saveKaryawanForm(e) {
     status_aktif: document.getElementById('kStatus').value
   };
   closeModal('formModal');
+  const kKey = Data.kunci('karyawan.list', {});
+  const kCache = Data.c[kKey];
+  if (kCache && kCache.d && kCache.d.employees) {
+    const idx = kCache.d.employees.findIndex(x => String(x.nik) === String(payload.nik));
+    if (idx > -1) Object.assign(kCache.d.employees[idx], payload);
+    else kCache.d.employees.unshift(payload);
+    renderSection('karyawan', { silent: true });
+  }
+  showToast(`Data karyawan ${payload.nama_lengkap} disimpan.`, 'success');
   T('karyawan.save', payload, {
+    diam: true,
     sesudah: [['karyawan.list', {}], ['pengajuan.context', {}]]
   }).then(() => {
-    showToast(`Data karyawan ${payload.nama_lengkap} berhasil disimpan.`, 'success');
-    renderSection('karyawan', { silent: true });
-  }).catch(err => showToast(err.message, 'danger'));
+    if (AppState.currentPage === 'karyawan') renderSection('karyawan', { silent: true });
+  }).catch(err => {
+    showToast(err.message, 'danger');
+    renderSection('karyawan', { silent: true, paksa: true });
+  });
 }
 
 function openDeleteKaryawanModal(nik) {
@@ -2872,12 +3081,20 @@ function openDeleteKaryawanModal(nik) {
 
 function confirmDeleteKaryawan(nik) {
   closeModal('formModal');
-  T('karyawan.delete', { nik }, {
-    sesudah: [['karyawan.list', {}], ['pengajuan.context', {}]]
-  }).then(() => {
-    showToast(`Karyawan ${nik} dihapus.`, 'info');
+  const kKey = Data.kunci('karyawan.list', {});
+  const kCache = Data.c[kKey];
+  if (kCache && kCache.d && kCache.d.employees) {
+    kCache.d.employees = kCache.d.employees.filter(x => String(x.nik) !== String(nik));
     renderSection('karyawan', { silent: true });
-  }).catch(err => showToast(err.message, 'danger'));
+  }
+  showToast(`Karyawan ${nik} dihapus.`, 'info');
+  T('karyawan.delete', { nik }, {
+    diam: true,
+    sesudah: [['karyawan.list', {}], ['pengajuan.context', {}]]
+  }).catch(err => {
+    showToast(err.message, 'danger');
+    renderSection('karyawan', { silent: true, paksa: true });
+  });
 }
 
 function openImportKaryawanModal() {
@@ -3469,6 +3686,16 @@ function openNotificationModal() {
 
 document.addEventListener('DOMContentLoaded', () => {
   initTheme();
+  const searchEl = document.getElementById('globalSearchInput');
+  if (searchEl) {
+    searchEl.addEventListener('input', debounce(() => {
+      AppState.searchQuery = searchEl.value.trim();
+      const page = AppState.currentPage;
+      if (['antrean', 'master', 'laporan', 'karyawan', 'pengguna'].includes(page)) {
+        renderSection(page, { silent: true });
+      }
+    }, 260));
+  }
   try {
     const cachedBrand = localStorage.getItem('apd_branding_cache');
     if (cachedBrand) applyBranding(JSON.parse(cachedBrand));
@@ -3493,22 +3720,44 @@ document.addEventListener('DOMContentLoaded', () => {
     if (bootLama) {
       Sesi.terapkanBoot(bootLama);
       Data.pulihkanSesi();
-      enterWorkspace(); // 0ms F5 instan!
-      API.panggil('auth.boot', {}, { diam: true }).then(b => {
+      enterWorkspace(); // 0ms boot instan dari localStorage!
+      API.panggil('auth.boot', {}, {
+        diam: true,
+        lengkap: true,
+        sesudah: [['dash.data', {}], ['app.preloadAll', {}]]
+      }).then(res => {
+        const b = res.data;
         if (hashData(b) !== hashData(bootLama)) {
           Sesi.terapkanBoot(b);
         }
+        const dashRes = res.sesudah && res.sesudah[0];
+        const preRes = res.sesudah && res.sesudah[1];
+        if (dashRes && dashRes.ok) {
+          Data.c[Data.kunci('dash.data', {})] = { d: dashRes.data, t: Date.now(), h: hashData(dashRes.data), basi: false, tulis: false };
+        }
+        if (preRes && preRes.ok) Data.terapkanPreload(preRes.data);
+        segarkanDiam();
+        schedulePreRenderSections();
       }).catch(er => {
         if (er.code === 'AUTH_REQUIRED') Sesi.berakhir(er.message);
       });
     } else {
       showAppView();
-      API.panggil('auth.boot', {}).then(b => {
-        Sesi.terapkanBoot(b);
+      API.panggil('auth.boot', {}, {
+        lengkap: true,
+        sesudah: [['dash.data', {}], ['app.preloadAll', {}]]
+      }).then(res => {
+        const dashRes = res.sesudah && res.sesudah[0];
+        const preRes = res.sesudah && res.sesudah[1];
+        if (dashRes && dashRes.ok) {
+          Data.c[Data.kunci('dash.data', {})] = { d: dashRes.data, t: Date.now(), h: hashData(dashRes.data), basi: false, tulis: false };
+        }
+        if (preRes && preRes.ok) Data.terapkanPreload(preRes.data);
+        Sesi.terapkanBoot(res.data);
         enterWorkspace();
       }).catch(() => Sesi.berakhir());
     }
   } else {
-    showLoginView();
+    showLandingView();
   }
 });
