@@ -1,0 +1,33 @@
+{
+  "name": "SHE APD Hub — Management APD",
+  "short_name": "APD Hub",
+  "description": "Aplikasi Manajemen Alat Pelindung Diri (APD): pengajuan multi-item, verifikasi SHE, kontrol stok gudang, monitoring jatuh tempo, dan cetak BAST PDF.",
+  "lang": "id",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0B2B26",
+  "theme_color": "#235347",
+  "categories": ["business", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

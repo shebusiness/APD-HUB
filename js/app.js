@@ -171,9 +171,15 @@ const Muat = {
   }
 };
 
+function applyThemeMeta(theme) {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#102421' : '#235347');
+}
+
 function initTheme() {
   const saved = localStorage.getItem('she_apd_theme') || 'light';
   document.documentElement.setAttribute('data-theme', saved);
+  applyThemeMeta(saved);
   updateThemeIcons(saved);
 }
 
@@ -182,6 +188,7 @@ function toggleTheme() {
   const next = cur === 'light' ? 'dark' : 'light';
   document.documentElement.setAttribute('data-theme', next);
   localStorage.setItem('she_apd_theme', next);
+  applyThemeMeta(next);
   updateThemeIcons(next);
 }
 
@@ -951,6 +958,7 @@ const _lastIntent = {};
 // ============================================================================
 
 function showLandingView() {
+  document.body.classList.remove('pwa-in-app');
   document.getElementById('view-landing')?.classList.remove('d-none');
   document.getElementById('view-login')?.classList.add('d-none');
   document.getElementById('view-app')?.classList.add('d-none');
@@ -963,6 +971,7 @@ function scrollToLandingSection(id) {
 }
 
 function showLoginView() {
+  document.body.classList.remove('pwa-in-app');
   document.getElementById('view-landing')?.classList.add('d-none');
   document.getElementById('view-login')?.classList.remove('d-none');
   document.getElementById('view-app')?.classList.add('d-none');
@@ -970,6 +979,7 @@ function showLoginView() {
 }
 
 function showAppView() {
+  document.body.classList.add('pwa-in-app');
   document.getElementById('view-landing')?.classList.add('d-none');
   document.getElementById('view-login')?.classList.add('d-none');
   document.getElementById('view-app')?.classList.remove('d-none');
@@ -3761,3 +3771,131 @@ document.addEventListener('DOMContentLoaded', () => {
     showLandingView();
   }
 });
+
+// ============================================================================
+// 14. PROGRESSIVE WEB APP (SERVICE WORKER & INSTALASI ANDROID / iOS)
+// ============================================================================
+
+let _deferredInstallPrompt = null;
+
+function isPwaStandalone() {
+  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+
+function isIosDevice() {
+  const ua = window.navigator.userAgent || '';
+  return /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+function isIosSafari() {
+  const ua = window.navigator.userAgent || '';
+  return isIosDevice() && /safari/i.test(ua) && !/crios|fxios|edgios|opios/i.test(ua);
+}
+
+function isPwaBannerDismissed() {
+  try {
+    const until = Number(localStorage.getItem('pwa_banner_dismissed_until') || 0);
+    return Date.now() < until;
+  } catch (e) {
+    return false;
+  }
+}
+
+function syncPwaInstallUi(showBanner) {
+  const installed = isPwaStandalone();
+  const canInstallAndroid = !!_deferredInstallPrompt && !installed;
+  const canInstallIos = isIosSafari() && !installed;
+  const showButtons = canInstallAndroid || canInstallIos;
+
+  ['btnInstallPwaLanding', 'btnInstallPwaLogin', 'btnInstallPwaApp'].forEach(id => {
+    document.getElementById(id)?.classList.toggle('d-none', !showButtons);
+  });
+
+  const banner = document.getElementById('pwaInstallBanner');
+  if (banner) {
+    const sub = document.getElementById('pwaBannerSub');
+    if (sub) {
+      sub.textContent = canInstallIos
+        ? 'Ketuk Bagikan lalu "Tambah ke Layar Utama"'
+        : 'Akses lebih cepat langsung dari layar utama HP';
+    }
+    const shouldShow = !!showBanner && showButtons && !isPwaBannerDismissed();
+    banner.classList.toggle('d-none', !shouldShow);
+  }
+}
+
+function dismissPwaBanner() {
+  try {
+    // Sembunyikan banner selama 7 hari; tombol Pasang di header tetap tersedia
+    localStorage.setItem('pwa_banner_dismissed_until', String(Date.now() + 7 * 24 * 3600 * 1000));
+  } catch (e) {}
+  document.getElementById('pwaInstallBanner')?.classList.add('d-none');
+}
+
+function openIosInstallModal() {
+  document.getElementById('formModalTitle').textContent = 'Pasang SHE APD Hub di iPhone / iPad';
+  document.getElementById('formModalBody').innerHTML = `
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
+      <img src="./icons/icon-192.png" alt="Ikon SHE APD Hub" width="48" height="48" style="border-radius:12px;">
+      <div>
+        <strong>SHE APD Hub</strong>
+        <div style="font-size:12.5px;color:var(--text-muted);">Instalasi langsung dari Safari tanpa App Store</div>
+      </div>
+    </div>
+    <ol style="padding-left:20px;margin:0 0 16px;display:flex;flex-direction:column;gap:8px;font-size:14px;">
+      <li>Ketuk tombol <strong>Bagikan (Share)</strong> di bagian bawah layar Safari (ikon kotak dengan panah ke atas).</li>
+      <li>Gulir ke bawah lalu pilih <strong>Tambah ke Layar Utama (Add to Home Screen)</strong>.</li>
+      <li>Ketuk <strong>Tambah (Add)</strong> di pojok kanan atas. Ikon <strong>APD Hub</strong> akan langsung muncul di layar utama HP Anda.</li>
+    </ol>
+    <div style="text-align:right;">
+      <button type="button" class="btn btn-primary" onclick="closeModal('formModal')">Mengerti</button>
+    </div>`;
+  openModal('formModal');
+}
+
+function installPwaApp() {
+  if (_deferredInstallPrompt) {
+    _deferredInstallPrompt.prompt();
+    _deferredInstallPrompt.userChoice.then(choice => {
+      if (choice && choice.outcome === 'accepted') {
+        _deferredInstallPrompt = null;
+        syncPwaInstallUi(false);
+        showToast('Memasang SHE APD Hub ke layar utama...', 'success');
+      } else {
+        _deferredInstallPrompt = null;
+        syncPwaInstallUi(false);
+      }
+    }).catch(() => {});
+    return;
+  }
+  if (isIosDevice() && !isPwaStandalone()) {
+    openIosInstallModal();
+    return;
+  }
+  showToast('Buka menu browser (⋮) lalu pilih "Install app" / "Tambahkan ke layar utama".', 'info');
+}
+
+window.addEventListener('beforeinstallprompt', event => {
+  event.preventDefault();
+  _deferredInstallPrompt = event;
+  syncPwaInstallUi(true);
+});
+
+window.addEventListener('appinstalled', () => {
+  _deferredInstallPrompt = null;
+  document.getElementById('pwaInstallBanner')?.classList.add('d-none');
+  ['btnInstallPwaLanding', 'btnInstallPwaLogin', 'btnInstallPwaApp'].forEach(id => {
+    document.getElementById(id)?.classList.add('d-none');
+  });
+  showToast('SHE APD Hub berhasil dipasang di perangkat Anda!', 'success');
+});
+
+if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { scope: './' })
+      .then(() => {
+        if (isIosSafari() && !isPwaStandalone()) syncPwaInstallUi(true);
+      })
+      .catch(err => console.warn('Service Worker gagal didaftarkan:', err));
+  });
+}
