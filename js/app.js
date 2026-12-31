@@ -3,10 +3,10 @@
  * Komunikasi via fetch(GAS_URL) dengan text/plain;charset=utf-8 bebas CORS preflight
  * ============================================================================ */
 
-const DEPARTMENTS = ['Produksi', 'Engineering', 'Plant', 'Purlog', 'Irga', 'SHE', 'Operation'];
+let DEPARTMENTS = ['Produksi', 'Engineering', 'Plant', 'Purlog', 'Irga', 'SHE', 'Operation'];
 const KATEGORI_APD = ['Kepala', 'Mata', 'Telinga', 'Pernapasan', 'Tangan', 'Kaki', 'Tubuh', 'Lain-lain'];
 const SATUAN_APD = ['Pcs', 'Pasang', 'Set', 'Box'];
-const PERIODE_JATUH_TEMPO = ['3 Bulan', '6 Bulan', '1 Tahun', '3 Tahun', '5 Tahun'];
+const PERIODE_JATUH_TEMPO = ['14 Hari', '1 Bulan', '2 Bulan', '3 Bulan', '6 Bulan', '1 Tahun', '2 Tahun', '3 Tahun', '5 Tahun', '7 Tahun', '10 Tahun'];
 
 const BACA = {};
 'auth.branding auth.boot app.preloadAll dash.data master.list karyawan.list pengajuan.context antrean.list laporan.data users.list settings.get db.usage'
@@ -29,7 +29,9 @@ const AppState = {
   migrationPreview: null,
   _lastPrintHtml: '',
   _renderedSig: {},
-  _scrollPos: {}
+  _scrollPos: {},
+  _pendingPeriodOverrides: {},
+  _pendingDateOverrides: {}
 };
 
 // ============================================================================
@@ -74,14 +76,131 @@ function fmtDateShort(s) {
   return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
+function syncDepartments(list) {
+  if (!Array.isArray(list) || !list.length) return;
+  const seen = {};
+  const next = [];
+  list.forEach(item => {
+    const name = String(item || '').trim();
+    if (!name) return;
+    const key = name.toLowerCase();
+    if (seen[key]) return;
+    seen[key] = true;
+    next.push(name);
+  });
+  if (next.length) {
+    const changed = next.join('|').toLowerCase() !== DEPARTMENTS.join('|').toLowerCase();
+    DEPARTMENTS = next;
+    if (changed) AppState._renderedSig = {};
+  }
+}
+
+function renderDeptSelectOptions(selected) {
+  const list = DEPARTMENTS.slice();
+  const sel = String(selected || '').trim();
+  if (sel && !list.some(d => d.toLowerCase() === sel.toLowerCase())) {
+    list.push(sel);
+  }
+  return list.map(d => `<option value="${esc(d)}" ${d.toLowerCase() === sel.toLowerCase() ? 'selected' : ''}>${esc(d)}</option>`).join('');
+}
+
+function renderInlineAddDeptHtml(selectId, isDraftDept) {
+  return `
+    <div style="margin-top:4px;">
+      <button type="button" class="link-mini" onclick="toggleInlineDeptBox('${selectId}')">+ Tambah Department Baru</button>
+      <div id="inlineDeptBox-${selectId}" class="d-none" style="display:flex;gap:6px;margin-top:6px;">
+        <input type="text" class="form-control" id="inlineDeptInp-${selectId}" style="min-height:36px;padding:6px 10px;font-size:12.5px;" placeholder="Nama department baru..." maxlength="50">
+        <button type="button" class="btn btn-sm btn-primary" style="min-height:36px;" onclick="submitInlineAddDept('${selectId}', ${isDraftDept ? 'true' : 'false'})">Simpan</button>
+      </div>
+    </div>`;
+}
+
+function toggleInlineDeptBox(selectId) {
+  const box = document.getElementById('inlineDeptBox-' + selectId);
+  if (!box) return;
+  box.classList.toggle('d-none');
+  if (!box.classList.contains('d-none')) {
+    document.getElementById('inlineDeptInp-' + selectId)?.focus();
+  }
+}
+
+function submitInlineAddDept(selectId, isDraftDept) {
+  const inp = document.getElementById('inlineDeptInp-' + selectId);
+  const name = inp ? inp.value.trim() : '';
+  if (!name) return showToast('Masukkan nama department baru.', 'warning');
+  if (name.length > 50) return showToast('Nama department maksimal 50 karakter.', 'warning');
+  T('dept.add', { name }, {
+    sesudah: [['auth.boot', {}], ['settings.get', {}]]
+  }).then(res => {
+    const savedName = (res && res.name) || name;
+    syncDepartments((res && res.departments) || DEPARTMENTS.concat([savedName]));
+    if (AppState.boot && AppState.boot.lists) {
+      AppState.boot.lists.departments = DEPARTMENTS.slice();
+      try { localStorage.setItem('apd_boot_' + Sesi.uid, JSON.stringify(AppState.boot)); } catch (e) {}
+    }
+    const sel = document.getElementById(selectId);
+    if (sel) {
+      sel.innerHTML = renderDeptSelectOptions(savedName);
+      sel.value = savedName;
+    }
+    if (isDraftDept && AppState.draftRequest) {
+      updateDraftField('department', savedName);
+    }
+    if (inp) inp.value = '';
+    document.getElementById('inlineDeptBox-' + selectId)?.classList.add('d-none');
+    const sBox = document.getElementById('settingsDeptBox');
+    if (sBox) sBox.innerHTML = renderSettingsDeptChipsHtml();
+    showToast(`Department "${savedName}" ditambahkan.`, 'success');
+  }).catch(err => showToast(err.message, 'danger'));
+}
+
+function parsePeriodClient(periode) {
+  const raw = String(periode || '').trim();
+  if (!raw) return null;
+  const m = raw.match(/^(\d{1,5})\s*(hari|hr|minggu|mgg|bulan|bln|tahun|thn|th)$/i);
+  if (!m) return null;
+  const num = parseInt(m[1], 10);
+  if (!num || num < 1) return null;
+  const uRaw = m[2].toLowerCase();
+  let unit;
+  if (uRaw === 'hari' || uRaw === 'hr') {
+    if (num > 36500) return null;
+    unit = 'Hari';
+  } else if (uRaw === 'minggu' || uRaw === 'mgg') {
+    if (num > 5200) return null;
+    unit = 'Minggu';
+  } else if (uRaw === 'bulan' || uRaw === 'bln') {
+    if (num > 1200) return null;
+    unit = 'Bulan';
+  } else {
+    if (num > 100) return null;
+    unit = 'Tahun';
+  }
+  return { num, unit, label: `${num} ${unit}` };
+}
+
+function getPeriodPresetList(currentVal) {
+  const list = PERIODE_JATUH_TEMPO.slice();
+  const cur = String(currentVal || '').trim();
+  if (cur && !list.some(p => p.toLowerCase() === cur.toLowerCase())) {
+    list.unshift(cur);
+  }
+  return list;
+}
+
+function renderDuePeriodDatalistHtml() {
+  return `<datalist id="duePeriodDatalist">${PERIODE_JATUH_TEMPO.map(p => `<option value="${esc(p)}"></option>`).join('')}</datalist>`;
+}
+
 function addPeriodClient(baseDateStr, periode) {
   const d = baseDateStr ? new Date(String(baseDateStr).slice(0, 10) + 'T00:00:00') : new Date();
   if (isNaN(d.getTime())) return '-';
-  if (periode === '3 Bulan') d.setMonth(d.getMonth() + 3);
-  else if (periode === '6 Bulan') d.setMonth(d.getMonth() + 6);
-  else if (periode === '1 Tahun') d.setFullYear(d.getFullYear() + 1);
-  else if (periode === '3 Tahun') d.setFullYear(d.getFullYear() + 3);
-  else if (periode === '5 Tahun') d.setFullYear(d.getFullYear() + 5);
+  const parsed = parsePeriodClient(periode);
+  if (!parsed) d.setFullYear(d.getFullYear() + 1);
+  else if (parsed.unit === 'Hari') d.setDate(d.getDate() + parsed.num);
+  else if (parsed.unit === 'Minggu') d.setDate(d.getDate() + parsed.num * 7);
+  else if (parsed.unit === 'Bulan') d.setMonth(d.getMonth() + parsed.num);
+  else d.setFullYear(d.getFullYear() + parsed.num);
   return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
@@ -200,6 +319,25 @@ function updateThemeIcons(theme) {
     const el = document.getElementById(id);
     if (el) el.innerHTML = svgMarkup;
   });
+  const lbl = document.getElementById('railThemeLabel');
+  if (lbl) lbl.textContent = theme === 'dark' ? 'Mode Terang' : 'Mode Gelap';
+}
+
+function initSidebarState() {
+  try {
+    const collapsed = localStorage.getItem('she_apd_sidebar_collapsed') === '1';
+    document.body.classList.toggle('sidebar-collapsed', collapsed);
+    const btn = document.getElementById('railToggleBtn');
+    if (btn) btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  } catch (e) {}
+}
+
+function toggleSidebarRail() {
+  const next = !document.body.classList.contains('sidebar-collapsed');
+  document.body.classList.toggle('sidebar-collapsed', next);
+  try { localStorage.setItem('she_apd_sidebar_collapsed', next ? '1' : '0'); } catch (e) {}
+  const btn = document.getElementById('railToggleBtn');
+  if (btn) btn.setAttribute('aria-expanded', next ? 'false' : 'true');
 }
 
 function openModal(id) {
@@ -464,6 +602,8 @@ function applyBranding(b) {
 
   const railBtn = document.getElementById('railBrandBtn');
   if (railBtn) railBtn.title = appName;
+  const railName = document.getElementById('railAppName');
+  if (railName) railName.textContent = appName;
 
   const backdrop = document.getElementById('view-login');
   if (backdrop) {
@@ -515,6 +655,7 @@ const Sesi = {
         localStorage.setItem('apd_boot_' + this.uid, JSON.stringify(b));
       } catch (e) {}
     }
+    if (b && b.lists && Array.isArray(b.lists.departments)) syncDepartments(b.lists.departments);
     if (b && b.branding) applyBranding(b.branding);
     renderShellHeaderAndNav();
   },
@@ -834,6 +975,10 @@ function navigateTo(pageId, opts = {}) {
     document.querySelectorAll('[data-nav]').forEach(el => {
       el.classList.toggle('active', el.dataset.nav === pageId);
     });
+    const activeRailBtn = document.querySelector(`#railNavContainer [data-nav="${pageId}"]`);
+    if (activeRailBtn && activeRailBtn.scrollIntoView) {
+      activeRailBtn.scrollIntoView({ block: 'nearest' });
+    }
     const savedY = AppState._scrollPos[pageId] || 0;
     if (window.scrollY !== savedY) window.scrollTo(0, savedY);
   }
@@ -1135,12 +1280,12 @@ function renderShellHeaderAndNav() {
   const hasNotif = (badges.lowStock || 0) > 0 || (badges.menunggu || 0) > 0 || (badges.disetujui || 0) > 0;
   document.getElementById('headerNotifDot').classList.toggle('d-none', !hasNotif);
 
-  // Desktop Rail Nav
+  // Desktop Rail Nav (dengan label menu & scrollable jika daftar panjang)
   const rail = document.getElementById('railNavContainer');
   rail.innerHTML = (b.menu || []).map(m => {
     const activeCls = AppState.currentPage === m.id ? 'active' : '';
     const dot = m.badge > 0 ? `<span class="rail-badge-dot">${m.badge > 99 ? '99+' : m.badge}</span>` : '';
-    return `<button type="button" class="rail-btn ${activeCls}" data-nav="${m.id}" onclick="navigateTo('${m.id}')" aria-label="${esc(m.label)}" title="${esc(m.label)}">${ico(m.id, 20)}${dot}</button>`;
+    return `<button type="button" class="rail-btn ${activeCls}" data-nav="${m.id}" onclick="navigateTo('${m.id}')" aria-label="${esc(m.label)}" title="${esc(m.label)}">${ico(m.id, 20)}<span class="rail-label">${esc(m.label)}</span>${dot}</button>`;
   }).join('');
 
   document.getElementById('railSettingsBtn')?.classList.toggle('d-none', !isAdmin);
@@ -1582,8 +1727,9 @@ function renderPengajuan(el, ctxData) {
           <div class="form-group">
             <label class="form-label" for="reqDept">Department</label>
             <select class="form-select" id="reqDept" ${isAdmin ? '' : 'disabled'} onchange="updateDraftField('department', this.value)">
-              ${DEPARTMENTS.map(dep => `<option value="${dep}" ${d.department === dep ? 'selected' : ''}>${dep}</option>`).join('')}
+              ${renderDeptSelectOptions(d.department)}
             </select>
+            ${isAdmin ? renderInlineAddDeptHtml('reqDept', true) : ''}
           </div>
         </div>
 
@@ -1947,15 +2093,23 @@ function buildRequestCardHtml(r, isAdmin) {
   const canModifyReq = !isArch && (isAdmin || r.status === 'Menunggu');
 
   const rowsHtml = (r.items || []).map(it => {
-    const estDate = it.tanggal_jatuh_tempo_berikutnya
-      ? fmtDateShort(it.tanggal_jatuh_tempo_berikutnya)
-      : addPeriodClient(baseDate, it.periode_jatuh_tempo || '1 Tahun');
+    const curPeriod = AppState._pendingPeriodOverrides[it.id_detail] || it.periode_jatuh_tempo || '1 Tahun';
+    const curCustomDate = AppState._pendingDateOverrides[it.id_detail] || '';
+    const rawDueIso = curCustomDate || (it.tanggal_jatuh_tempo_berikutnya ? String(it.tanggal_jatuh_tempo_berikutnya).slice(0, 10) : '');
+    const estDate = rawDueIso
+      ? fmtDateShort(rawDueIso)
+      : addPeriodClient(baseDate, curPeriod);
 
+    const periodOptions = getPeriodPresetList(curPeriod);
     const periodControl = canEditDue
-      ? `<select class="form-select" style="min-height:36px;padding:4px 10px;width:auto;font-size:12.5px;" data-req-period="${esc(r.id_pengajuan)}" data-detail-id="${esc(it.id_detail)}" onchange="handleDuePeriodChange('${esc(r.id_pengajuan)}','${esc(it.id_detail)}',this.value,'${esc(r.status)}')">
-          ${PERIODE_JATUH_TEMPO.map(p => `<option value="${p}" ${it.periode_jatuh_tempo === p ? 'selected' : ''}>${p}</option>`).join('')}
-        </select>`
-      : `<span class="badge-pill badge-neutral">${esc(it.periode_jatuh_tempo || '-')}</span>`;
+      ? `<div class="due-inline-wrap">
+          <select class="form-select" style="min-height:36px;padding:4px 10px;width:auto;font-size:12.5px;" data-req-period="${esc(r.id_pengajuan)}" data-detail-id="${esc(it.id_detail)}" onchange="handleDuePeriodChange('${esc(r.id_pengajuan)}','${esc(it.id_detail)}',this.value,'${esc(r.status)}')">
+            ${periodOptions.map(p => `<option value="${esc(p)}" ${curPeriod === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}
+            <option value="__CUSTOM__">Ubah Manual...</option>
+          </select>
+          <button type="button" class="link-mini" onclick="openCustomDueModal('${esc(r.id_pengajuan)}','${esc(it.id_detail)}','${esc(curPeriod)}','${esc(rawDueIso)}','${esc(r.status)}')" title="Atur masa pakai atau tanggal jatuh tempo manual">Manual</button>
+        </div>`
+      : `<span class="badge-pill badge-neutral">${esc(curPeriod || '-')}</span>`;
 
     return `
       <tr>
@@ -2038,29 +2192,147 @@ function setAntreanFilter(key, val) {
 function collectPeriodOverrides(idPengajuan) {
   const map = {};
   document.querySelectorAll(`[data-req-period="${idPengajuan}"]`).forEach(sel => {
-    map[sel.dataset.detailId] = sel.value;
+    const val = sel.value;
+    if (val && val !== '__CUSTOM__') map[sel.dataset.detailId] = val;
+    else if (AppState._pendingPeriodOverrides[sel.dataset.detailId]) {
+      map[sel.dataset.detailId] = AppState._pendingPeriodOverrides[sel.dataset.detailId];
+    }
+  });
+  return map;
+}
+
+function collectDateOverrides(idPengajuan) {
+  const map = {};
+  document.querySelectorAll(`[data-req-period="${idPengajuan}"]`).forEach(sel => {
+    const idDtl = sel.dataset.detailId;
+    if (AppState._pendingDateOverrides[idDtl]) map[idDtl] = AppState._pendingDateOverrides[idDtl];
   });
   return map;
 }
 
 function handleDuePeriodChange(idPengajuan, idDetail, periode, status) {
+  if (periode === '__CUSTOM__') {
+    const req = (AppState._antreanRequests || []).find(r => r.id_pengajuan === idPengajuan);
+    const it = req && (req.items || []).find(x => x.id_detail === idDetail);
+    openCustomDueModal(
+      idPengajuan,
+      idDetail,
+      AppState._pendingPeriodOverrides[idDetail] || (it && it.periode_jatuh_tempo) || '1 Tahun',
+      AppState._pendingDateOverrides[idDetail] || (it && it.tanggal_jatuh_tempo_berikutnya ? String(it.tanggal_jatuh_tempo_berikutnya).slice(0, 10) : ''),
+      status
+    );
+    return;
+  }
+
+  delete AppState._pendingDateOverrides[idDetail];
+  AppState._pendingPeriodOverrides[idDetail] = periode;
   const estBadge = document.getElementById('estDue-' + idDetail);
-  if (estBadge) estBadge.textContent = addPeriodClient(todayIso(), periode);
+  const req = (AppState._antreanRequests || []).find(r => r.id_pengajuan === idPengajuan);
+  const baseDate = (req && req.tanggal_serah_terima ? String(req.tanggal_serah_terima).slice(0, 10) : todayIso());
+  if (estBadge) estBadge.textContent = addPeriodClient(baseDate, periode);
 
   if (status === 'Selesai') {
     T('antrean.updateDueDate', { id_detail: idDetail, periode_jatuh_tempo: periode }, {
       sesudah: [['antrean.list', {}], ['laporan.data', {}], ['dash.data', {}]]
     }).then(res => {
+      delete AppState._pendingPeriodOverrides[idDetail];
       if (estBadge && res.tanggal_jatuh_tempo_berikutnya) {
         estBadge.textContent = fmtDateShort(res.tanggal_jatuh_tempo_berikutnya);
       }
-      showToast(`Jatuh tempo diperbarui menjadi ${periode}`, 'success');
+      showToast(`Jatuh tempo diperbarui menjadi ${res.periode_jatuh_tempo || periode}`, 'success');
     }).catch(err => showToast(err.message, 'danger'));
+  }
+}
+
+function openCustomDueModal(idPengajuan, idDetail, currentPeriode, currentDueIso, status) {
+  const parsed = parsePeriodClient(currentPeriode) || { num: 1, unit: 'Bulan' };
+  const dateVal = /^\d{4}-\d{2}-\d{2}$/.test(String(currentDueIso || '').slice(0, 10))
+    ? String(currentDueIso).slice(0, 10)
+    : todayIso();
+  document.getElementById('formModalTitle').textContent = 'Atur Masa Pakai / Jatuh Tempo Manual';
+  document.getElementById('formModalBody').innerHTML = `
+    <form onsubmit="submitCustomDueModal(event, '${esc(idPengajuan)}', '${esc(idDetail)}', '${esc(status)}')">
+      <p style="font-size:12.5px;color:var(--text-muted);margin-top:0;">Bebas menentukan durasi kurang dari 3 bulan (contoh: <strong>7 Hari</strong>, <strong>1 Bulan</strong>) atau lebih dari 5 tahun (contoh: <strong>7 Tahun</strong>, <strong>10 Tahun</strong>), atau pilih tanggal jatuh tempo langsung.</p>
+      <div class="form-group" style="margin-bottom:12px;">
+        <label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;cursor:pointer;">
+          <input type="radio" name="cdMode" value="duration" checked onchange="toggleCustomDueMode()">
+          <span>Berdasarkan Durasi Masa Pakai</span>
+        </label>
+        <div id="cdDurationFields" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;">
+          <input type="number" min="1" max="36500" class="form-control" id="cdNum" value="${parsed.num}" placeholder="Angka">
+          <select class="form-select" id="cdUnit">
+            ${['Hari', 'Minggu', 'Bulan', 'Tahun'].map(u => `<option value="${u}" ${parsed.unit === u ? 'selected' : ''}>${u}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:14px;">
+        <label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;cursor:pointer;">
+          <input type="radio" name="cdMode" value="date" onchange="toggleCustomDueMode()">
+          <span>Pilih Tanggal Jatuh Tempo Langsung</span>
+        </label>
+        <div id="cdDateFields" class="d-none" style="margin-top:8px;">
+          <input type="date" class="form-control" id="cdDate" value="${esc(dateVal)}">
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('formModal');renderSection('antrean',{silent:true})">Batal</button>
+        <button type="submit" class="btn btn-primary">Terapkan</button>
+      </div>
+    </form>`;
+  openModal('formModal');
+}
+
+function toggleCustomDueMode() {
+  const mode = document.querySelector('input[name="cdMode"]:checked')?.value || 'duration';
+  document.getElementById('cdDurationFields')?.classList.toggle('d-none', mode !== 'duration');
+  document.getElementById('cdDateFields')?.classList.toggle('d-none', mode !== 'date');
+}
+
+function submitCustomDueModal(e, idPengajuan, idDetail, status) {
+  e.preventDefault();
+  const mode = document.querySelector('input[name="cdMode"]:checked')?.value || 'duration';
+  let payload = { id_detail: idDetail };
+  let labelPreview = '';
+  if (mode === 'date') {
+    const dt = document.getElementById('cdDate').value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dt)) return showToast('Pilih tanggal jatuh tempo yang valid.', 'warning');
+    payload.custom_date = dt;
+    labelPreview = `Manual (${dt})`;
+  } else {
+    const num = parseInt(document.getElementById('cdNum').value, 10);
+    const unit = document.getElementById('cdUnit').value;
+    const parsed = parsePeriodClient(`${num} ${unit}`);
+    if (!parsed) return showToast('Masukkan angka durasi yang valid.', 'warning');
+    payload.periode_jatuh_tempo = parsed.label;
+    labelPreview = parsed.label;
+  }
+  closeModal('formModal');
+
+  if (status === 'Selesai') {
+    T('antrean.updateDueDate', payload, {
+      sesudah: [['antrean.list', {}], ['laporan.data', {}], ['dash.data', {}]]
+    }).then(res => {
+      delete AppState._pendingPeriodOverrides[idDetail];
+      delete AppState._pendingDateOverrides[idDetail];
+      showToast(`Jatuh tempo diperbarui: ${res.periode_jatuh_tempo} (${fmtDateShort(res.tanggal_jatuh_tempo_berikutnya)})`, 'success');
+      renderSection('antrean', { silent: true });
+    }).catch(err => showToast(err.message, 'danger'));
+  } else {
+    if (payload.custom_date) {
+      AppState._pendingDateOverrides[idDetail] = payload.custom_date;
+      AppState._pendingPeriodOverrides[idDetail] = labelPreview;
+    } else {
+      delete AppState._pendingDateOverrides[idDetail];
+      AppState._pendingPeriodOverrides[idDetail] = labelPreview;
+    }
+    showToast(`Masa pakai ${labelPreview} disiapkan. Akan disimpan saat disetujui.`, 'info');
+    renderSection('antrean', { silent: true });
   }
 }
 
 function approveRequest(id) {
   const periodOverrides = collectPeriodOverrides(id);
+  const dateOverrides = collectDateOverrides(id);
   const antKey = Data.kunci('antrean.list', {});
   const antCache = Data.c[antKey];
   if (antCache && antCache.d && antCache.d.requests) {
@@ -2074,10 +2346,12 @@ function approveRequest(id) {
     renderSection('antrean', { silent: true });
   }
   showToast(`Pengajuan ${id} disetujui — APD selesai diambil!`, 'success');
-  T('antrean.approve', { id_pengajuan: id, periodOverrides }, {
+  T('antrean.approve', { id_pengajuan: id, periodOverrides, dateOverrides }, {
     diam: true,
     sesudah: [['antrean.list', {}], ['master.list', {}], ['dash.data', {}], ['auth.boot', {}]]
   }).then(() => {
+    Object.keys(periodOverrides).forEach(k => delete AppState._pendingPeriodOverrides[k]);
+    Object.keys(dateOverrides).forEach(k => delete AppState._pendingDateOverrides[k]);
     if (AppState.currentPage === 'antrean') renderSection('antrean', { silent: true });
   }).catch(err => {
     showToast(err.message, 'danger');
@@ -2129,8 +2403,9 @@ function openEditRequestModal(id) {
           <div class="form-group">
             <label class="form-label" for="erDept">Department</label>
             <select class="form-select" id="erDept" ${isAdmin ? '' : 'disabled'}>
-              ${DEPARTMENTS.map(d => `<option value="${d}" ${req.department === d ? 'selected' : ''}>${d}</option>`).join('')}
+              ${renderDeptSelectOptions(req.department)}
             </select>
+            ${isAdmin ? renderInlineAddDeptHtml('erDept', false) : ''}
           </div>
           <div class="form-group">
             <label class="form-label" for="erJenis">Jenis Pengajuan</label>
@@ -2167,12 +2442,14 @@ function openEditRequestModal(id) {
 function renderEditReqItemsHtml() {
   const d = AppState._editReqDraft;
   const master = AppState._editReqMaster || [];
-  return (d.items || []).map((it, idx) => `
-    <div style="display:grid;grid-template-columns:1.5fr 80px auto;gap:8px;align-items:center;margin-bottom:8px;">
+  const isAdmin = AppState.boot?.me?.role === 'Admin SHE';
+  return (isAdmin ? renderDuePeriodDatalistHtml() : '') + (d.items || []).map((it, idx) => `
+    <div style="display:grid;grid-template-columns:${isAdmin ? '1.3fr 68px 110px auto' : '1.5fr 80px auto'};gap:8px;align-items:center;margin-bottom:8px;">
       <select class="form-select" style="min-height:38px;" onchange="AppState._editReqDraft.items[${idx}].kode_apd=this.value">
         ${master.map(m => `<option value="${esc(m.kode_apd)}" ${m.kode_apd === it.kode_apd ? 'selected' : ''}>${esc(m.nama_apd)} (Stok: ${m.stok_tersedia})</option>`).join('')}
       </select>
       <input type="number" min="1" class="form-control" style="min-height:38px;text-align:center;" value="${it.jumlah}" onchange="AppState._editReqDraft.items[${idx}].jumlah=Math.max(1,Number(this.value||1))">
+      ${isAdmin ? `<input type="text" list="duePeriodDatalist" class="form-control" style="min-height:38px;font-size:12px;" value="${esc(it.periode_jatuh_tempo || '1 Tahun')}" placeholder="Mis. 14 Hari" onchange="AppState._editReqDraft.items[${idx}].periode_jatuh_tempo=this.value.trim()">` : ''}
       ${d.items.length > 1 ? `<button type="button" class="btn-ghost-danger" onclick="AppState._editReqDraft.items.splice(${idx},1);document.getElementById('editReqItemsBox').innerHTML=renderEditReqItemsHtml();">${ico('trash', 16)}</button>` : '<span></span>'}
     </div>`).join('');
 }
@@ -2301,6 +2578,7 @@ function submitRejectRequest(e, id) {
 
 function confirmHandover(id) {
   const periodOverrides = collectPeriodOverrides(id);
+  const dateOverrides = collectDateOverrides(id);
   const antKey = Data.kunci('antrean.list', {});
   const antCache = Data.c[antKey];
   if (antCache && antCache.d && antCache.d.requests) {
@@ -2309,10 +2587,12 @@ function confirmHandover(id) {
     renderSection('antrean', { silent: true });
   }
   showToast(`Serah terima ${id} selesai!`, 'success');
-  T('antrean.handover', { id_pengajuan: id, periodOverrides }, {
+  T('antrean.handover', { id_pengajuan: id, periodOverrides, dateOverrides }, {
     diam: true,
     sesudah: [['antrean.list', {}], ['master.list', {}], ['dash.data', {}], ['auth.boot', {}]]
   }).then(() => {
+    Object.keys(periodOverrides).forEach(k => delete AppState._pendingPeriodOverrides[k]);
+    Object.keys(dateOverrides).forEach(k => delete AppState._pendingDateOverrides[k]);
     if (AppState.currentPage === 'antrean') renderSection('antrean', { silent: true });
   }).catch(err => {
     showToast(err.message, 'danger');
@@ -2507,10 +2787,13 @@ function openMasterModal(kode) {
           <input type="number" min="0" class="form-control" id="mMin" value="${item ? item.stok_minimum : 10}" required>
         </div>
         <div class="form-group" style="grid-column:span 2;">
-          <label class="form-label" for="mMasa">Masa Pakai Standar (Jatuh Tempo Default)</label>
-          <select class="form-select" id="mMasa">
-            ${PERIODE_JATUH_TEMPO.map(p => `<option value="${p}" ${(item?.masa_pakai_standar || '1 Tahun') === p ? 'selected' : ''}>${p}</option>`).join('')}
-          </select>
+          <label class="form-label" for="mMasa">Masa Pakai Standar (Ketik Manual atau Pilih Preset)</label>
+          <input class="form-control" id="mMasa" list="duePeriodDatalist" value="${esc(item?.masa_pakai_standar || '1 Tahun')}" placeholder="Contoh: 14 Hari, 2 Bulan, 7 Tahun" required>
+          ${renderDuePeriodDatalistHtml()}
+          <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;">
+            ${['14 Hari', '1 Bulan', '2 Bulan', '3 Bulan', '6 Bulan', '1 Tahun', '3 Tahun', '5 Tahun', '7 Tahun', '10 Tahun'].map(p => `<button type="button" class="chip-btn" style="min-height:28px;padding:3px 9px;font-size:11.5px;" onclick="document.getElementById('mMasa').value='${p}'">${p}</button>`).join('')}
+          </div>
+          <small style="color:var(--text-muted);font-size:11.5px;">Format bebas: angka + satuan <strong>Hari</strong>, <strong>Minggu</strong>, <strong>Bulan</strong>, atau <strong>Tahun</strong> (bisa &lt; 3 bulan maupun &gt; 5 tahun).</small>
         </div>
       </div>
       <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px;">
@@ -2523,6 +2806,10 @@ function openMasterModal(kode) {
 
 function saveMasterItem(e) {
   e.preventDefault();
+  const parsedMasa = parsePeriodClient(document.getElementById('mMasa').value);
+  if (!parsedMasa) {
+    return showToast('Format masa pakai tidak valid. Contoh: 14 Hari, 2 Bulan, 7 Tahun.', 'warning');
+  }
   const payload = {
     kode_apd: document.getElementById('mKode').value,
     nama_apd: document.getElementById('mNama').value.trim(),
@@ -2530,7 +2817,7 @@ function saveMasterItem(e) {
     satuan: document.getElementById('mSatuan').value,
     stok_tersedia: Number(document.getElementById('mStok').value),
     stok_minimum: Number(document.getElementById('mMin').value),
-    masa_pakai_standar: document.getElementById('mMasa').value
+    masa_pakai_standar: parsedMasa.label
   };
   closeModal('formModal');
   const mKey = Data.kunci('master.list', {});
@@ -3039,8 +3326,9 @@ function openKaryawanModal(nik) {
         <div class="form-group">
           <label class="form-label" for="kDept">Department</label>
           <select class="form-select" id="kDept">
-            ${DEPARTMENTS.map(d => `<option value="${d}" ${emp?.department === d ? 'selected' : ''}>${d}</option>`).join('')}
+            ${renderDeptSelectOptions(emp?.department)}
           </select>
+          ${renderInlineAddDeptHtml('kDept', false)}
         </div>
         <div class="form-group">
           <label class="form-label" for="kHp">No. HP / WhatsApp (Opsional)</label>
@@ -3280,8 +3568,9 @@ function openUserModal(uid) {
         <div class="form-group">
           <label class="form-label" for="uDept">Department</label>
           <select class="form-select" id="uDept">
-            ${DEPARTMENTS.map(d => `<option value="${d}" ${u?.department === d ? 'selected' : ''}>${d}</option>`).join('')}
+            ${renderDeptSelectOptions(u?.department)}
           </select>
+          ${renderInlineAddDeptHtml('uDept', false)}
         </div>
         <div class="form-group">
           <label class="form-label" for="uRole">Role Akses</label>
@@ -3360,6 +3649,7 @@ function renderPengaturan(el, data) {
   const cfg = (data && data.config) || {};
   const res = (data && data.resources) || {};
   const logs = (data && data.logs) || [];
+  if (data && Array.isArray(data.departments)) syncDepartments(data.departments);
 
   el.innerHTML = `
     <div class="bento-grid">
@@ -3545,9 +3835,21 @@ function renderPengaturan(el, data) {
             <div class="alert-tile" style="margin:0;"><span>Drive Folder ID</span><code style="font-size:11px;">${esc((res.uploadFolderId || '-').slice(0, 22))}...</code></div>
             <div class="alert-tile" style="margin:0;"><span>Antrean Email Tertunda</span><strong>${data?.queuePending || 0} pesan</strong></div>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px;">
             <button type="button" class="btn btn-sm btn-secondary" onclick="clearServerCache()">Bersihkan Cache Server</button>
             <button type="button" class="btn btn-sm btn-mint" onclick="flushEmailQueue()">Proses Antrean Email</button>
+          </div>
+
+          <div style="padding-top:14px;border-top:1px solid var(--border-color);">
+            <h3 class="card-title" style="font-size:14.5px;margin-bottom:4px;">Kelola Daftar Department</h3>
+            <p class="card-subtitle" style="margin-bottom:10px;">Tambahkan department baru agar tampil di seluruh dropdown pengajuan, karyawan, pengguna &amp; filter.</p>
+            <form onsubmit="addDepartmentFromSettings(event)" style="display:flex;gap:8px;flex-wrap:wrap;">
+              <input class="form-control" style="flex:1;min-width:160px;min-height:40px;" id="newDeptInput" placeholder="Contoh: HSE, Logistik, GA..." maxlength="50" required>
+              <button type="submit" class="btn btn-sm btn-primary" style="min-height:40px;">${ico('plus', 15)} Tambah</button>
+            </form>
+            <div id="settingsDeptBox">
+              ${renderSettingsDeptChipsHtml()}
+            </div>
           </div>
         </div>
 
@@ -3944,6 +4246,58 @@ function renderMigrationReportHtml(res) {
     </div>`;
 }
 
+function renderSettingsDeptChipsHtml() {
+  return `
+    <div class="dept-chips-manage">
+      ${DEPARTMENTS.map(d => `
+        <span class="dept-chip-item">
+          <span>${esc(d)}</span>
+          <button type="button" class="dept-chip-del" onclick="removeDepartmentFromSettings('${esc(d)}')" aria-label="Hapus department ${esc(d)}" title="Hapus dari daftar pilihan">&times;</button>
+        </span>
+      `).join('')}
+    </div>`;
+}
+
+function addDepartmentFromSettings(e) {
+  e.preventDefault();
+  const inp = document.getElementById('newDeptInput');
+  const name = inp ? inp.value.trim() : '';
+  if (!name) return showToast('Masukkan nama department baru.', 'warning');
+  T('dept.add', { name }, {
+    sesudah: [['settings.get', {}], ['auth.boot', {}]]
+  }).then(res => {
+    if (res && Array.isArray(res.departments)) syncDepartments(res.departments);
+    if (AppState.boot && AppState.boot.lists) {
+      AppState.boot.lists.departments = DEPARTMENTS.slice();
+      try { localStorage.setItem('apd_boot_' + Sesi.uid, JSON.stringify(AppState.boot)); } catch (e) {}
+    }
+    if (inp) inp.value = '';
+    const box = document.getElementById('settingsDeptBox');
+    if (box) box.innerHTML = renderSettingsDeptChipsHtml();
+    showToast(`Department "${res.name || name}" berhasil ditambahkan.`, 'success');
+  }).catch(err => showToast(err.message, 'danger'));
+}
+
+function removeDepartmentFromSettings(name) {
+  if (DEPARTMENTS.length <= 1) return showToast('Minimal harus ada satu department aktif.', 'warning');
+  T('dept.remove', { name }, {
+    sesudah: [['settings.get', {}], ['auth.boot', {}]]
+  }).then(res => {
+    if (res && Array.isArray(res.departments)) syncDepartments(res.departments);
+    if (AppState.boot && AppState.boot.lists) {
+      AppState.boot.lists.departments = DEPARTMENTS.slice();
+      try { localStorage.setItem('apd_boot_' + Sesi.uid, JSON.stringify(AppState.boot)); } catch (e) {}
+    }
+    const box = document.getElementById('settingsDeptBox');
+    if (box) box.innerHTML = renderSettingsDeptChipsHtml();
+    if (res && res.stillUsed) {
+      showToast(`"${name}" dihapus dari daftar master, namun masih muncul di filter karena dipakai pada ${res.refCount} data karyawan/pengguna/transaksi.`, 'warning');
+    } else {
+      showToast(`Department "${name}" dihapus dari daftar pilihan.`, 'info');
+    }
+  }).catch(err => showToast(err.message, 'danger'));
+}
+
 function clearServerCache() {
   T('cache.clear', {}).then(() => {
     Data.hapusSemua();
@@ -3986,6 +4340,7 @@ function openNotificationModal() {
 
 document.addEventListener('DOMContentLoaded', () => {
   initTheme();
+  initSidebarState();
   const searchEl = document.getElementById('globalSearchInput');
   if (searchEl) {
     searchEl.addEventListener('input', debounce(() => {

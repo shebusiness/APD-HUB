@@ -400,25 +400,37 @@
   <!-- VIEW 2: WORKSPACE UTAMA BENTO-GRID (SPA MURNI)                          -->
   <!-- ======================================================================= -->
   <div id="view-app" class="app-shell d-none">
-    <!-- Floating Pill Sidebar Rail (Desktop >= 992px) -->
-    <aside class="sidebar-rail" aria-label="Navigasi Utama">
-      <button type="button" class="rail-brand" id="railBrandBtn" onclick="navigateTo('dashboard')" aria-label="SHE APD Hub Beranda" title="SHE APD Hub">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
-      </button>
+    <!-- Floating Expandable Sidebar Rail (Desktop >= 992px, statis saat konten digulir) -->
+    <aside class="sidebar-rail" id="sidebarRail" aria-label="Navigasi Utama">
+      <div class="rail-top">
+        <button type="button" class="rail-brand" id="railBrandBtn" onclick="navigateTo('dashboard')" aria-label="SHE APD Hub Beranda" title="SHE APD Hub">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
+        </button>
+        <div class="rail-brand-info">
+          <div class="rail-brand-name" id="railAppName">SHE APD Hub</div>
+          <div class="rail-brand-sub">Portal APD</div>
+        </div>
+        <button type="button" class="rail-collapse-btn" id="railToggleBtn" onclick="toggleSidebarRail()" aria-label="Ciutkan atau lebarkan sidebar" title="Ciutkan / Lebarkan Menu">
+          <svg id="railToggleIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+      </div>
 
-      <nav class="rail-nav" id="railNavContainer">
+      <nav class="rail-nav" id="railNavContainer" aria-label="Menu Dashboard">
         <!-- Diisi dinamis sesuai RBAC menu -->
       </nav>
 
       <div class="rail-bottom">
         <button type="button" id="railSettingsBtn" class="rail-btn d-none" data-nav="pengaturan" onclick="navigateTo('pengaturan')" aria-label="Pengaturan Sistem" title="Pengaturan &amp; Profil">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="rail-label">Pengaturan</span>
         </button>
         <button type="button" class="rail-btn" id="btnThemeDesktop" onclick="toggleTheme()" aria-label="Ganti Mode Gelap atau Terang" title="Ganti Tema">
           <svg id="themeIconDesktop" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <span class="rail-label" id="railThemeLabel">Mode Gelap</span>
         </button>
         <button type="button" class="rail-btn rail-btn-danger" onclick="handleLogout()" aria-label="Keluar dari Aplikasi" title="Keluar">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span class="rail-label">Keluar</span>
         </button>
       </div>
     </aside>

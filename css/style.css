@@ -509,30 +509,75 @@ html, body {
 @media (min-width: 992px) {
   .sidebar-rail {
     position: fixed;
-    top: 20px;
-    left: 20px;
-    bottom: 20px;
-    width: 72px;
+    top: 16px;
+    left: 16px;
+    bottom: 16px;
+    width: 232px;
     background: var(--bg-surface);
     border: 1px solid var(--border-color);
-    border-radius: var(--radius-pill);
+    border-radius: 24px;
     box-shadow: var(--shadow-bento);
     display: flex;
     flex-direction: column;
-    align-items: center;
-    justify-content: space-between;
-    padding: 14px 8px;
+    align-items: stretch;
+    padding: 14px 12px;
+    gap: 12px;
     z-index: 100;
+    transition: width 0.2s ease, padding 0.2s ease, border-radius 0.2s ease;
   }
   .app-main {
-    padding: 20px 28px 36px 116px;
+    padding: 20px 28px 36px 272px;
+    transition: padding-left 0.2s ease;
+  }
+
+  /* Mode Ciut (Ikon Saja) */
+  body.sidebar-collapsed .sidebar-rail {
+    width: 76px;
+    padding: 14px 10px;
+    align-items: center;
+  }
+  body.sidebar-collapsed .app-main {
+    padding-left: 116px;
+  }
+  body.sidebar-collapsed .rail-top {
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  body.sidebar-collapsed .rail-brand-info,
+  body.sidebar-collapsed .rail-label {
+    display: none;
+  }
+  body.sidebar-collapsed .rail-btn {
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 50%;
+  }
+  body.sidebar-collapsed .rail-badge-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    margin-left: 0;
+  }
+  body.sidebar-collapsed #railToggleIcon {
+    transform: rotate(180deg);
   }
 }
 
+.rail-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-color);
+}
 .rail-brand {
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
   border: none;
   background: var(--color-mint-bg);
   color: var(--color-mint-text);
@@ -540,34 +585,112 @@ html, body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  flex-shrink: 0;
   overflow: hidden;
   transition: transform 0.15s ease;
 }
-.rail-brand:hover { transform: scale(1.06); }
-
-.rail-nav, .rail-bottom {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
+.rail-brand:hover { transform: scale(1.05); }
+.rail-brand-info {
+  flex: 1;
+  min-width: 0;
 }
-
-.rail-btn {
-  position: relative;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  border: none;
-  background: transparent;
+.rail-brand-name {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rail-brand-sub {
+  font-size: 11px;
   color: var(--text-muted);
+  white-space: nowrap;
+}
+.rail-collapse-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface-alt);
+  color: var(--text-secondary);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.rail-collapse-btn:hover {
+  background: var(--bg-muted-pill);
+  color: var(--text-primary);
+}
+#railToggleIcon {
+  transition: transform 0.2s ease;
+}
+
+.rail-nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-color) transparent;
+}
+.rail-nav::-webkit-scrollbar {
+  width: 4px;
+}
+.rail-nav::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 999px;
+}
+.rail-bottom {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color);
+}
+
+.rail-btn {
+  position: relative;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 14px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 11px;
+  cursor: pointer;
+  text-align: left;
   transition: background-color 0.08s ease, color 0.08s ease, transform 0.08s ease;
 }
+.rail-btn svg {
+  flex-shrink: 0;
+}
+.rail-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .rail-btn:active {
-  transform: scale(0.93);
+  transform: scale(0.97);
 }
 .rail-btn:hover {
   background: var(--bg-muted-pill);
@@ -586,20 +709,77 @@ html, body {
   color: var(--color-danger);
 }
 .rail-badge-dot {
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
+  margin-left: auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
   border-radius: 999px;
   background: var(--color-danger);
   color: #FFFFFF;
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+}
+
+.dept-chips-manage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.dept-chip-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-color);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.dept-chip-del {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  line-height: 1;
+}
+.dept-chip-del:hover {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+.link-mini {
+  background: transparent;
+  border: none;
+  color: var(--color-primary);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+[data-theme="dark"] .link-mini {
+  color: var(--color-secondary);
+}
+.link-mini:hover {
+  text-decoration: underline;
+}
+.due-inline-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
 }
 
 /* Mobile Bottom Nav */
