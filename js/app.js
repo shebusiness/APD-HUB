@@ -9,7 +9,7 @@ const SATUAN_APD = ['Pcs', 'Pasang', 'Set', 'Box'];
 const PERIODE_JATUH_TEMPO = ['3 Bulan', '6 Bulan', '1 Tahun', '3 Tahun', '5 Tahun'];
 
 const BACA = {};
-'auth.branding auth.boot app.preloadAll dash.data master.list karyawan.list pengajuan.context antrean.list laporan.data users.list settings.get'
+'auth.branding auth.boot app.preloadAll dash.data master.list karyawan.list pengajuan.context antrean.list laporan.data users.list settings.get db.usage'
   .split(/\s+/).forEach(a => { BACA[a] = 1; });
 
 const AppState = {
@@ -18,7 +18,7 @@ const AppState = {
   boot: null,
   searchQuery: '',
   dashChartMode: 'dept', // 'dept' | 'trend'
-  antreanFilter: { status: 'Menunggu', dept: 'Semua' },
+  antreanFilter: { status: 'Menunggu', dept: 'Semua', source: 'Semua' },
   masterTab: 'katalog',
   masterCat: 'Semua',
   empFilterDept: 'Semua',
@@ -805,7 +805,7 @@ function getSectionSignature_(pageId, hashes) {
   const hPart = (hashes || []).join(',');
   if (pageId === 'dashboard') return `${hPart}|${AppState.dashChartMode}`;
   if (pageId === 'pengajuan') return `${hPart}|${AppState.draftRequest ? AppState.draftRequest.jenis_pengajuan : ''}`;
-  if (pageId === 'antrean') return `${hPart}|${AppState.antreanFilter.status}|${AppState.antreanFilter.dept}|${AppState.searchQuery}`;
+  if (pageId === 'antrean') return `${hPart}|${AppState.antreanFilter.status}|${AppState.antreanFilter.dept}|${AppState.antreanFilter.source || 'Semua'}|${AppState.searchQuery}`;
   if (pageId === 'master') return `${hPart}|${AppState.masterTab}|${AppState.masterCat}|${AppState.searchQuery}`;
   if (pageId === 'laporan') return `${hPart}|${JSON.stringify(AppState.laporanFilter)}|${AppState.searchQuery}`;
   if (pageId === 'karyawan') return `${hPart}|${AppState.empFilterDept}|${AppState.searchQuery}`;
@@ -1878,14 +1878,21 @@ function renderAntrean(el, data) {
   AppState._antreanRequests = allReqs;
 
   const counts = { Menunggu: 0, Disetujui: 0, Selesai: 0, Ditolak: 0 };
-  allReqs.forEach(r => { if (counts[r.status] !== undefined) counts[r.status]++; });
+  let hasArchive = false;
+  allReqs.forEach(r => {
+    if (counts[r.status] !== undefined) counts[r.status]++;
+    if (r._isArchive) hasArchive = true;
+  });
   if (f.status === 'Disetujui' && counts.Disetujui === 0) f.status = 'Selesai';
+  if (!hasArchive) f.source = 'Semua';
 
   const filtered = allReqs.filter(r => {
     if (f.status && r.status !== f.status) return false;
     if (f.dept !== 'Semua' && r.department !== f.dept) return false;
+    if (f.source === 'Aktif' && r._isArchive) return false;
+    if (f.source === 'Arsip' && !r._isArchive) return false;
     if (q) {
-      const hay = `${r.id_pengajuan} ${r.nama_pemohon} ${r.nik_karyawan} ${r.jabatan} ${(r.items || []).map(i => i.nama_apd).join(' ')}`.toLowerCase();
+      const hay = `${r.id_pengajuan} ${r.nama_pemohon} ${r.nik_karyawan} ${r.jabatan} ${r._archiveName || ''} ${(r.items || []).map(i => i.nama_apd).join(' ')}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -1914,9 +1921,14 @@ function renderAntrean(el, data) {
         ${tabs.map(t => `<button type="button" class="pill-tab-btn ${f.status === t.k ? 'active' : ''}" onclick="setAntreanFilter('status','${t.k}')">${t.lbl}</button>`).join('')}
       </div>
       ${isAdmin ? `
-        <div class="chip-filter-row" style="margin-bottom:0;">
+        <div class="chip-filter-row" style="margin-bottom:${hasArchive ? '8px' : '0'};">
           <span class="chip-filter-label">Departemen:</span>
           ${['Semua'].concat(DEPARTMENTS).map(dep => `<button type="button" class="chip-btn ${f.dept === dep ? 'active' : ''}" onclick="setAntreanFilter('dept','${dep}')">${dep}</button>`).join('')}
+        </div>` : ''}
+      ${hasArchive ? `
+        <div class="chip-filter-row" style="margin-bottom:0;">
+          <span class="chip-filter-label">Sumber DB:</span>
+          ${['Semua', 'Aktif', 'Arsip'].map(src => `<button type="button" class="chip-btn ${(f.source || 'Semua') === src ? 'active' : ''}" onclick="setAntreanFilter('source','${src}')">${src === 'Aktif' ? 'Database Aktif' : src === 'Arsip' ? 'Arsip Lama' : 'Semua Sumber'}</button>`).join('')}
         </div>` : ''}
     </div>
 
@@ -1930,8 +1942,9 @@ function renderAntrean(el, data) {
 
 function buildRequestCardHtml(r, isAdmin) {
   const baseDate = (r.tanggal_serah_terima || todayIso()).slice(0, 10);
-  const canEditDue = isAdmin && (r.status === 'Menunggu' || r.status === 'Disetujui' || r.status === 'Selesai');
-  const canModifyReq = isAdmin || r.status === 'Menunggu';
+  const isArch = !!r._isArchive;
+  const canEditDue = !isArch && isAdmin && (r.status === 'Menunggu' || r.status === 'Disetujui' || r.status === 'Selesai');
+  const canModifyReq = !isArch && (isAdmin || r.status === 'Menunggu');
 
   const rowsHtml = (r.items || []).map(it => {
     const estDate = it.tanggal_jatuh_tempo_berikutnya
@@ -1962,11 +1975,11 @@ function buildRequestCardHtml(r, isAdmin) {
   if (r.status === 'Disetujui' || r.status === 'Selesai') {
     actionsHtml += `<button type="button" class="btn btn-sm btn-mint" onclick="previewBastPdf('${esc(r.id_pengajuan)}')">${ico('printer', 15)} Cetak Tanda Terima (PDF)</button>`;
   }
-  if (isAdmin && r.status === 'Menunggu') {
+  if (!isArch && isAdmin && r.status === 'Menunggu') {
     actionsHtml += `
       <button type="button" class="btn btn-sm btn-danger" onclick="openRejectModal('${esc(r.id_pengajuan)}')">${ico('x', 15)} Tolak</button>
       <button type="button" class="btn btn-sm btn-primary" onclick="approveRequest('${esc(r.id_pengajuan)}')">${ico('check', 15)} Setujui &amp; Selesai Diambil</button>`;
-  } else if (isAdmin && r.status === 'Disetujui') {
+  } else if (!isArch && isAdmin && r.status === 'Disetujui') {
     actionsHtml += `<button type="button" class="btn btn-sm btn-primary" onclick="confirmHandover('${esc(r.id_pengajuan)}')">${ico('truck', 15)} Konfirmasi Serah Terima</button>`;
   }
 
@@ -1979,6 +1992,7 @@ function buildRequestCardHtml(r, isAdmin) {
           <span class="badge-pill badge-mint">${esc(r.department)}</span>
           <span class="badge-pill badge-neutral">${esc(r.jenis_pengajuan)}</span>
           ${statusPillHtml(r.status)}
+          ${isArch ? `<span class="badge-pill badge-archive" title="Riwayat dari database lama (baca-saja)">Arsip • ${esc(r._archiveName || 'DB Lama')}</span>` : ''}
         </div>
         ${r.url_foto_bukti ? `<button type="button" class="btn btn-sm btn-secondary" onclick="openPreviewModal('Foto Bukti ${esc(r.id_pengajuan)}',{type:'image',url:'${esc(r.url_foto_bukti)}',fileName:'bukti-${esc(r.id_pengajuan)}.jpg'})">${ico('camera', 15)} Lihat Foto Bukti</button>` : ''}
       </div>
@@ -2438,7 +2452,7 @@ function renderMaster(el, data) {
               <tbody>
                 ${stockIn.length ? stockIn.map(si => `
                   <tr>
-                    <td class="tabular"><strong>${esc(si.id_masuk)}</strong></td>
+                    <td class="tabular"><strong>${esc(si.id_masuk)}</strong>${si._isArchive ? `<br><span class="badge-pill badge-archive" style="font-size:10px;padding:2px 7px;margin-top:3px;">Arsip</span>` : ''}</td>
                     <td>${fmtDateShort(si.tanggal_masuk)}</td>
                     <td><strong>${esc(si.nama_apd)}</strong><br><small style="color:var(--text-muted);">${esc(si.kode_apd)}</small></td>
                     <td><span class="badge-pill badge-mint tabular">+${si.jumlah_masuk}</span></td>
@@ -2446,8 +2460,10 @@ function renderMaster(el, data) {
                     <td class="tabular">${esc(si.no_referensi_po || '-')}</td>
                     <td>${esc(si.dicatat_oleh)}</td>
                     <td style="white-space:nowrap;">
-                      <button type="button" class="btn btn-sm btn-secondary" onclick="openStokMasukModal('${esc(si.id_masuk)}')" aria-label="Edit stok masuk ${esc(si.id_masuk)}">${ico('edit', 14)}</button>
-                      <button type="button" class="btn btn-sm btn-ghost-danger" onclick="openDeleteStokMasukModal('${esc(si.id_masuk)}')" aria-label="Hapus stok masuk ${esc(si.id_masuk)}">${ico('trash', 14)}</button>
+                      ${si._isArchive
+                        ? `<span style="font-size:11.5px;color:var(--text-muted);" title="${esc(si._archiveName || 'Arsip DB Lama')}">Baca-saja</span>`
+                        : `<button type="button" class="btn btn-sm btn-secondary" onclick="openStokMasukModal('${esc(si.id_masuk)}')" aria-label="Edit stok masuk ${esc(si.id_masuk)}">${ico('edit', 14)}</button>
+                           <button type="button" class="btn btn-sm btn-ghost-danger" onclick="openDeleteStokMasukModal('${esc(si.id_masuk)}')" aria-label="Hapus stok masuk ${esc(si.id_masuk)}">${ico('trash', 14)}</button>`}
                     </td>
                   </tr>
                 `).join('') : '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);">Belum ada riwayat stok masuk.</td></tr>'}
@@ -2812,7 +2828,7 @@ function renderLaporan(el, data) {
             <tbody>
               ${filtered.length ? filtered.slice(0, 100).map(r => `
                 <tr>
-                  <td class="tabular"><strong>${esc(r.id_pengajuan)}</strong></td>
+                  <td class="tabular"><strong>${esc(r.id_pengajuan)}</strong>${r._isArchive ? `<br><span class="badge-pill badge-archive" style="font-size:10px;padding:2px 7px;margin-top:3px;">Arsip</span>` : ''}</td>
                   <td>${fmtDateShort(r.tanggal_pengajuan)}</td>
                   <td><strong>${esc(r.nama_pemohon)}</strong><br><small style="color:var(--text-muted);">${esc(r.nik_karyawan)} • ${esc(r.jabatan)}</small></td>
                   <td><span class="badge-pill badge-neutral">${esc(r.department)}</span></td>
@@ -3471,25 +3487,48 @@ function renderPengaturan(el, data) {
           </form>
         </div>
 
-        <!-- Migrasi Database Antar-Spreadsheet (gas-migrasi-database) -->
+        <!-- Migrasi Database Antar-Spreadsheet (gas-migrasi-database) + Persentase Pemakaian & Arsip -->
         <div class="col-7 bento-card">
           <div class="card-header-flex">
             <div>
               <h2 class="card-title">Migrasi &amp; Delta-Sync Database Spreadsheet</h2>
-              <p class="card-subtitle">Impor idempoten berbasis nama header tanpa menyentuh spreadsheet lama</p>
+              <p class="card-subtitle">Pantau kapasitas database, impor idempoten, serta pindah database tanpa kehilangan riwayat lama</p>
             </div>
             <span class="badge-pill badge-mint">Dry-Run Aman</span>
           </div>
+
+          <div id="dbUsageBox">
+            ${renderDbUsageHtml(data?.dbUsage)}
+          </div>
+
           <div class="form-group">
             <label class="form-label" for="migSourceId">ID atau URL Google Spreadsheet Lama</label>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <input class="form-control" style="flex:1;min-width:220px;" id="migSourceId" placeholder="https://docs.google.com/spreadsheets/d/...">
               <button type="button" class="btn btn-secondary" onclick="runMigration(true)">Pindai (Dry-Run)</button>
               <button type="button" class="btn btn-primary" onclick="runMigration(false)">Jalankan Delta-Sync</button>
+              <button type="button" class="btn btn-mint" onclick="linkArchiveManual()" title="Tautkan tanpa menyalin baris agar riwayat tetap terbaca">Tautkan Arsip</button>
             </div>
+            <label style="display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--text-secondary);margin-top:8px;cursor:pointer;">
+              <input type="checkbox" id="migLinkArchive" checked>
+              <span>Tautkan juga spreadsheet lama sebagai <strong>Arsip Riwayat</strong> agar transaksi lama tetap terbaca otomatis</span>
+            </label>
           </div>
           <div id="migrationResultBox" style="margin-top:14px;">
             ${renderMigrationReportHtml(AppState.migrationPreview)}
+          </div>
+
+          <div class="db-archive-panel">
+            <div class="card-header-flex" style="margin-bottom:6px;">
+              <div>
+                <h3 class="card-title" style="font-size:14.5px;">Perpindahan Database &amp; Arsip Riwayat Terhubung</h3>
+                <p class="card-subtitle">Riwayat transaksi &amp; stok masuk dari database lama tetap terbaca (baca-saja) di Antrean, Laporan, Dashboard, dan BAST PDF</p>
+              </div>
+              <button type="button" class="btn btn-sm btn-primary" onclick="openRotateDbModal()">${ico('upload', 15)} Pindah Database Baru</button>
+            </div>
+            <div id="dbArchivesBox">
+              ${renderArchivesListHtml(data?.archives)}
+            </div>
           </div>
         </div>
 
@@ -3615,16 +3654,267 @@ function resetBrandingAsset(key) {
   }).catch(err => showToast(err.message, 'danger'));
 }
 
+function renderDbUsageHtml(u) {
+  if (!u || typeof u.usagePct !== 'number') {
+    return `
+      <div class="db-usage-panel">
+        <div class="db-usage-head">
+          <div>
+            <div class="db-usage-title">Pemakaian Database Aktif</div>
+            <div class="db-usage-sub">Klik Hitung Ulang untuk melihat persentase kapasitas Google Sheets.</div>
+          </div>
+          <button type="button" class="btn btn-sm btn-secondary" onclick="refreshDbUsage()">Hitung Ulang</button>
+        </div>
+      </div>`;
+  }
+  const pct = Number(u.usagePct || 0);
+  const dataPct = Number(u.dataPct || 0);
+  const barWidth = pct > 0 ? Math.min(100, Math.max(1.5, pct)) : 0;
+  const status = u.status || (pct >= 80 ? 'danger' : pct >= 60 ? 'warning' : 'safe');
+  const badgeCls = status === 'danger' ? 'badge-danger' : status === 'warning' ? 'badge-warn' : 'badge-mint';
+  const statusLbl = status === 'danger' ? 'Kritis' : status === 'warning' ? 'Perlu Perhatian' : 'Aman';
+  const sheets = Array.isArray(u.sheets) ? u.sheets : [];
+
+  return `
+    <div class="db-usage-panel">
+      <div class="db-usage-head">
+        <div style="min-width:0;">
+          <div class="db-usage-title">Pemakaian Kapasitas Database Aktif</div>
+          <div class="db-usage-sub">${esc(u.spreadsheetName || 'Spreadsheet Aktif')} • Batas Google Sheets ${fmtNum(u.maxCells || 10000000)} sel</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="badge-pill ${badgeCls}">${statusLbl}</span>
+          <button type="button" class="btn btn-sm btn-secondary" style="min-height:32px;padding:4px 10px;font-size:11.5px;" onclick="refreshDbUsage()">Hitung Ulang</button>
+        </div>
+      </div>
+
+      <div class="db-usage-bar-row" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Persentase pemakaian database">
+        <div class="db-usage-track">
+          <span class="db-usage-fill ${status}" style="width:${barWidth}%;"></span>
+        </div>
+        <span class="db-usage-pct tabular">${pct.toFixed(2)}%</span>
+      </div>
+
+      <div class="db-usage-stats">
+        <div class="db-stat-chip">
+          <span>Sel Dialokasikan (Grid)</span>
+          <strong class="tabular">${fmtNum(u.totalAllocatedCells)} / ${fmtNum(u.maxCells || 10000000)}</strong>
+        </div>
+        <div class="db-stat-chip">
+          <span>Sel Data Aktif</span>
+          <strong class="tabular">${fmtNum(u.totalDataCells)} (${dataPct.toFixed(2)}%)</strong>
+        </div>
+        <div class="db-stat-chip">
+          <span>Transaksi / Stok Masuk</span>
+          <strong class="tabular">${fmtNum(u.totalTransaksi)} / ${fmtNum(u.totalStokMasuk)} baris</strong>
+        </div>
+      </div>
+
+      ${pct >= 75 ? `
+        <div class="db-usage-alert ${pct >= 85 ? 'danger' : ''}">
+          Kapasitas database telah mencapai ${pct.toFixed(2)}%. Disarankan menekan <strong>Pindah Database Baru</strong> agar kinerja aplikasi tetap cepat; riwayat database lama otomatis tetap terbaca sebagai arsip.
+        </div>` : ''}
+
+      ${sheets.length ? `
+        <details class="db-usage-details">
+          <summary>Lihat rincian pemakaian per sheet (${sheets.length} sheet)</summary>
+          <div class="table-responsive" style="margin-top:8px;">
+            <table class="data-table">
+              <thead><tr><th>Sheet</th><th>Baris Data</th><th>Sel Data</th><th>Sel Grid</th><th>% Kuota</th></tr></thead>
+              <tbody>
+                ${sheets.map(s => `
+                  <tr>
+                    <td><strong>${esc(s.sheet)}</strong></td>
+                    <td class="tabular">${fmtNum(s.dataRows)}</td>
+                    <td class="tabular">${fmtNum(s.dataCells)}</td>
+                    <td class="tabular">${fmtNum(s.allocatedCells)}</td>
+                    <td class="tabular">${Number(s.gridPct || 0).toFixed(2)}%</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </details>` : ''}
+    </div>`;
+}
+
+function renderArchivesListHtml(archives) {
+  const list = Array.isArray(archives) ? archives : [];
+  if (!list.length) {
+    return '<div class="db-archive-empty">Belum ada database lama yang ditautkan. Saat Anda melakukan <strong>Pindah Database Baru</strong> atau <strong>Tautkan Arsip</strong>, riwayat transaksi lama akan muncul di sini dan tetap terbaca otomatis di aplikasi.</div>';
+  }
+  return `
+    <div class="db-archive-list">
+      ${list.map(a => `
+        <div class="db-archive-item">
+          <div style="min-width:0;flex:1;">
+            <div>
+              <strong>${esc(a.name || 'Spreadsheet Arsip')}</strong>
+              <span class="badge-pill badge-archive" style="margin-left:6px;">Arsip Aktif</span>
+            </div>
+            <div class="db-archive-meta">
+              ${fmtNum(a.totalTransaksi || 0)} transaksi • ${fmtNum(a.totalStokMasuk || 0)} stok masuk • Diarsipkan ${esc(a.archivedAt || '-')} • ID: <code>${esc(String(a.id || '').slice(0, 16))}...</code>
+            </div>
+          </div>
+          <button type="button" class="btn btn-sm btn-ghost-danger" onclick="confirmUnlinkArchive('${esc(a.id)}', '${esc(a.name || 'Arsip')}')">Lepas Tautan</button>
+        </div>
+      `).join('')}
+    </div>`;
+}
+
+function refreshDbUsage() {
+  showToast('Menghitung pemakaian database aktif...', 'info');
+  Q('db.usage', {}, { paksa: true }).then(usage => {
+    const box = document.getElementById('dbUsageBox');
+    if (box) box.innerHTML = renderDbUsageHtml(usage);
+    const sKey = Data.kunci('settings.get', {});
+    if (Data.c[sKey] && Data.c[sKey].d) {
+      Data.c[sKey].d.dbUsage = usage;
+    }
+    showToast(`Pemakaian database aktif: ${Number(usage.usagePct || 0).toFixed(2)}%`, 'success');
+  }).catch(err => showToast(err.message, 'danger'));
+}
+
+function linkArchiveManual() {
+  const sourceId = document.getElementById('migSourceId').value.trim();
+  if (!sourceId) return showToast('Masukkan ID atau URL Spreadsheet lama yang ingin ditautkan.', 'warning');
+  T('db.linkArchive', { sourceId, note: 'Ditautkan manual dari menu Pengaturan' }, {
+    sesudah: [['settings.get', {}], ['dash.data', {}], ['antrean.list', {}], ['master.list', {}], ['laporan.data', {}], ['auth.boot', {}]]
+  }).then(res => {
+    const box = document.getElementById('dbArchivesBox');
+    if (box) box.innerHTML = renderArchivesListHtml(res.archives);
+    showToast(`Database lama "${res.archive.name}" berhasil ditautkan. Riwayat transaksi kini terbaca di aplikasi.`, 'success');
+    renderSection('pengaturan', { silent: true });
+  }).catch(err => showToast(err.message, 'danger'));
+}
+
+function confirmUnlinkArchive(archiveId, name) {
+  document.getElementById('formModalTitle').textContent = 'Lepas Tautan Arsip Database?';
+  document.getElementById('formModalBody').innerHTML = `
+    <p>Lepas tautan <strong>${esc(name)}</strong> dari daftar arsip yang dibaca aplikasi?</p>
+    <p style="font-size:12.5px;color:var(--text-muted);">File Google Spreadsheet asli di Google Drive <strong>tidak akan dihapus atau diubah</strong> dan dapat ditautkan kembali kapan saja.</p>
+    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;">
+      <button type="button" class="btn btn-secondary" onclick="closeModal('formModal')">Batal</button>
+      <button type="button" class="btn btn-danger" onclick="unlinkArchiveExec('${esc(archiveId)}')">Ya, Lepas Tautan</button>
+    </div>`;
+  openModal('formModal');
+}
+
+function unlinkArchiveExec(archiveId) {
+  closeModal('formModal');
+  T('db.unlinkArchive', { archiveId }, {
+    sesudah: [['settings.get', {}], ['dash.data', {}], ['antrean.list', {}], ['master.list', {}], ['laporan.data', {}], ['auth.boot', {}]]
+  }).then(() => {
+    showToast('Tautan arsip dilepas. Spreadsheet asli tetap aman di Drive.', 'info');
+    renderSection('pengaturan', { silent: true });
+  }).catch(err => showToast(err.message, 'danger'));
+}
+
+function openRotateDbModal() {
+  const defaultName = `Database — SHE APD Hub (${todayIso()})`;
+  document.getElementById('formModalTitle').textContent = 'Pindah ke Database Spreadsheet Baru';
+  document.getElementById('formModalBody').innerHTML = `
+    <form onsubmit="submitRotateDatabase(event)">
+      <p style="font-size:13px;margin-top:0;color:var(--text-secondary);">
+        Database aktif saat ini akan otomatis disimpan ke <strong>Arsip Riwayat</strong> (tidak dihapus/diubah), sehingga seluruh riwayat transaksi &amp; stok masuk lama <strong>tetap terbaca di aplikasi</strong>.
+      </p>
+      <div class="form-group" style="margin-bottom:12px;">
+        <label class="form-label">Pilih Metode Perpindahan</label>
+        <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;">
+          <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;padding:10px 12px;border:1px solid var(--border-color);border-radius:12px;background:var(--bg-surface-alt);">
+            <input type="radio" name="rotMode" value="create_new" checked onchange="toggleRotateModeFields()">
+            <div>
+              <strong>Buat Spreadsheet Baru Otomatis (Disarankan)</strong><br>
+              <small style="color:var(--text-muted);">Membuat spreadsheet baru di folder Drive yang sama dengan skema lengkap.</small>
+            </div>
+          </label>
+          <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;padding:10px 12px;border:1px solid var(--border-color);border-radius:12px;background:var(--bg-surface-alt);">
+            <input type="radio" name="rotMode" value="existing" onchange="toggleRotateModeFields()">
+            <div>
+              <strong>Pindah ke Spreadsheet yang Sudah Ada</strong><br>
+              <small style="color:var(--text-muted);">Gunakan ID atau URL spreadsheet tujuan yang sudah Anda siapkan.</small>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <div id="rotNewFields" class="form-group" style="margin-bottom:12px;">
+        <label class="form-label" for="rotNewName">Nama Spreadsheet Baru</label>
+        <input class="form-control" id="rotNewName" value="${esc(defaultName)}" required>
+        <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin-top:8px;cursor:pointer;">
+          <input type="checkbox" id="rotCarryMaster" checked>
+          <span>Salin Master APD (beserta saldo stok terakhir), Database Karyawan, Pengaturan &amp; Akun Pengguna</span>
+        </label>
+      </div>
+
+      <div id="rotExistingFields" class="form-group d-none" style="margin-bottom:12px;">
+        <label class="form-label" for="rotTargetId">ID atau URL Spreadsheet Tujuan</label>
+        <input class="form-control" id="rotTargetId" placeholder="https://docs.google.com/spreadsheets/d/...">
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('formModal')">Batal</button>
+        <button type="submit" id="btnSubmitRotateDb" class="btn btn-primary">Pindahkan Database Sekarang</button>
+      </div>
+    </form>`;
+  openModal('formModal');
+}
+
+function toggleRotateModeFields() {
+  const mode = document.querySelector('input[name="rotMode"]:checked')?.value || 'create_new';
+  document.getElementById('rotNewFields')?.classList.toggle('d-none', mode !== 'create_new');
+  document.getElementById('rotExistingFields')?.classList.toggle('d-none', mode !== 'existing');
+  const nameInp = document.getElementById('rotNewName');
+  const tgtInp = document.getElementById('rotTargetId');
+  if (nameInp) nameInp.required = mode === 'create_new';
+  if (tgtInp) tgtInp.required = mode === 'existing';
+}
+
+function submitRotateDatabase(e) {
+  e.preventDefault();
+  const mode = document.querySelector('input[name="rotMode"]:checked')?.value || 'create_new';
+  const payload = {
+    mode,
+    newName: document.getElementById('rotNewName')?.value.trim() || '',
+    targetId: document.getElementById('rotTargetId')?.value.trim() || '',
+    carryMaster: !!document.getElementById('rotCarryMaster')?.checked
+  };
+  if (mode === 'existing' && !payload.targetId) {
+    return showToast('Masukkan ID atau URL Spreadsheet tujuan.', 'warning');
+  }
+  const btn = document.getElementById('btnSubmitRotateDb');
+  if (btn) { btn.disabled = true; btn.textContent = 'Memindahkan Database...'; }
+  showToast('Menyiapkan database baru & mengarsipkan database lama...', 'info');
+
+  T('db.rotateDatabase', payload, {
+    sesudah: [['settings.get', {}], ['dash.data', {}], ['antrean.list', {}], ['master.list', {}], ['laporan.data', {}], ['auth.boot', {}]]
+  }).then(res => {
+    closeModal('formModal');
+    showToast(`Berhasil pindah ke "${res.newDb.name}"! Riwayat "${res.oldDb.name}" tetap terbaca sebagai arsip.`, 'success');
+    renderSection('pengaturan', { silent: true });
+  }).catch(err => {
+    if (btn) { btn.disabled = false; btn.textContent = 'Pindahkan Database Sekarang'; }
+    showToast(err.message, 'danger');
+  });
+}
+
 function runMigration(dryRun) {
   const sourceId = document.getElementById('migSourceId').value.trim();
   if (!sourceId) return showToast('Masukkan ID atau URL Spreadsheet lama terlebih dahulu.', 'warning');
+  const linkAsArchive = !!document.getElementById('migLinkArchive')?.checked;
   const action = dryRun ? 'migrasi.scan' : 'migrasi.run';
-  T(action, { sourceId }, dryRun ? {} : {
-    sesudah: [['dash.data', {}], ['master.list', {}], ['antrean.list', {}], ['settings.get', {}]]
+  T(action, dryRun ? { sourceId } : { sourceId, linkAsArchive }, dryRun ? {} : {
+    sesudah: [['dash.data', {}], ['master.list', {}], ['antrean.list', {}], ['laporan.data', {}], ['settings.get', {}]]
   }).then(res => {
     AppState.migrationPreview = res;
     document.getElementById('migrationResultBox').innerHTML = renderMigrationReportHtml(res);
-    showToast(dryRun ? 'Pemindaian Dry-Run selesai.' : 'Migrasi Delta-Sync berhasil dijalankan!', 'success');
+    showToast(
+      dryRun
+        ? 'Pemindaian Dry-Run selesai.'
+        : (res.linkedArchive ? 'Delta-Sync berhasil & spreadsheet lama ditautkan sebagai arsip!' : 'Migrasi Delta-Sync berhasil dijalankan!'),
+      'success'
+    );
+    if (!dryRun) renderSection('pengaturan', { silent: true });
   }).catch(err => showToast(err.message, 'danger'));
 }
 

@@ -6,7 +6,7 @@
  * - Stale-While-Revalidate untuk file statis lainnya
  * ============================================================================ */
 
-const CACHE_NAME = 'she-apd-hub-v1';
+const CACHE_NAME = 'she-apd-hub-v2';
 const STATIC_ASSETS = [
   './',
   './index.html',
